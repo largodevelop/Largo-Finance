@@ -67,4 +67,13 @@ test("кредит заканчивается после последнего п
   assert.strictEqual(ev.length, 1);
 });
 
+test("Rent Bot выключен — ни прибыли, ни баланса FunPay", () => {
+  const data = { accounts: [{ balance: 1000 }], rentbot: { days: [], avgNet30: 900, balance: { availableRub: 5000 } }, settings: { rentbotOn: false, rentbotFactor: 1 } };
+  const f = F.forecast(F.prepare(data), today, 5);
+  assert.strictEqual(f.start, 1000);
+  assert.strictEqual(f.rentDaily, 0);
+  data.settings.rentbotOn = true;
+  assert.strictEqual(F.forecast(F.prepare(data), today, 5).start, 6000);
+});
+
 console.log(`${passed} tests passed`);

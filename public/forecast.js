@@ -137,6 +137,7 @@
   function rentbotInfo(data) {
     const rb = data && data.rentbot && Array.isArray(data.rentbot.days) ? data.rentbot : null;
     const settings = (data && data.settings) || {};
+    if (settings.rentbotOn === false) return { rb: null, auto: false, daily: 0, funpay: 0, off: true }; // Rent Bot не используется
     const auto = settings.rentbotAuto !== false && Boolean(rb);
     const daily = auto ? Math.max(0, num(rb.avgNet30)) : Math.max(0, num(settings.rentbotDaily));
     const bal = rb && rb.balance;

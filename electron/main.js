@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const store = require("./store");
@@ -156,6 +156,34 @@ ipcMain.handle("rentbot:last", () => rentbotLast);
 ipcMain.handle("rentbot:refresh", async () => {
   if (rentbotLink) await rentbotLink.refresh();
   return rentbotLast;
+});
+// Копия данных в файл и обратно. Файл не зашифрован: его можно перенести на другой компьютер.
+ipcMain.handle("backup:export", async (_e, data) => {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: "Сохранить копию данных",
+    defaultPath: path.join(app.getPath("documents"), `largo-finance-${stamp}.json`),
+    filters: [{ name: "Largo Finance", extensions: ["json"] }],
+  });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(res.filePath, JSON.stringify({ app: "Largo Finance", version: app.getVersion(), exportedAt: new Date().toISOString(), data }, null, 1), "utf8");
+    return { ok: true, path: res.filePath };
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error) };
+  }
+});
+ipcMain.handle("backup:import", async () => {
+  const res = await dialog.showOpenDialog(mainWindow, { title: "Загрузить копию данных", properties: ["openFile"], filters: [{ name: "Largo Finance", extensions: ["json"] }] });
+  if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+  try {
+    const raw = JSON.parse(fs.readFileSync(res.filePaths[0], "utf8"));
+    const data = raw && raw.app === "Largo Finance" ? raw.data : null;
+    if (!data || typeof data !== "object" || !Array.isArray(data.accounts)) return { ok: false, error: "Это не копия Largo Finance." };
+    return { ok: true, data };
+  } catch (_) {
+    return { ok: false, error: "Файл не читается." };
+  }
 });
 ipcMain.handle("notify:check", () => (reminders ? reminders.check(true) : { ok: false, count: 0 }));
 ipcMain.handle("notify:test", () => (reminders ? reminders.test() : { ok: false }));
