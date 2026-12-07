@@ -5,6 +5,7 @@
   const F = window.Forecast;
   const D = window.Debts;
   const G = window.Goals;
+  const B = window.Budget;
   const S = window.Statement;
   const api = window.largo || null;
 
@@ -160,6 +161,7 @@
   const rbDaily = () => F.rentbotInfo(data).daily;
   const funpayRub = () => F.rentbotInfo(data).funpay;
   const forecastInput = () => F.prepare(data);
+  const budgetNow = () => B.budget(data, todayKey(), fc ? fc.rentDaily : 0);
   function hhmm(ms) {
     const d = new Date(ms);
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -335,7 +337,7 @@
     const end = F.toKey(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0));
     const list = fc.events.filter((e) => e.date <= end);
     const inc = Math.round(list.filter((e) => e.kind === "in").reduce((s, e) => s + e.amount, 0) + fc.rentDaily * F.daysBetween(today, end));
-    const out = list.filter((e) => e.kind === "out").reduce((s, e) => s + e.amount, 0);
+    const out = list.filter((e) => e.kind === "out").reduce((s, e) => s + e.amount, 0) + Math.round(fc.livingDaily * F.daysBetween(today, end));
     return { inc, out, net: inc - out };
   }
   function cushionTip() {
@@ -344,13 +346,22 @@
     const covers = c.covers === null ? "" : `Хватит на ${coversText(c.covers)} обязательных трат.`;
     return tip("Подушка", `${c.pct}%`, [`${rub(c.saved)} из ${rub(c.target)}.`, covers], { foot: `<button type="button" class="btn mini" data-act="save-open">Отложить</button><button type="button" class="btn mini" data-nav="goals">Цели</button>` });
   }
+  function spendTip() {
+    const b = budgetNow();
+    if (!b.income) return tip("Можно тратить в день", "—", ["Добавь доходы: здесь появится, сколько можно тратить на еду, транспорт и остальное."], { foot: `<button type="button" class="btn mini" data-nav="expenses">Расходы</button>` });
+    const top = b.cats.filter((c) => c.limit > 0).slice(0, 2).map((c) => `${c.name.toLowerCase()} ${rub(c.perDay)}`).join(", ");
+    const lines = b.short
+      ? [`Даже на минимум ${rub(b.minDaily)} в день не хватает ${rub(b.short)} в месяц.`]
+      : [`До конца месяца ${rub(b.month.left)} на ${b.month.daysLeft} ${plural(b.month.daysLeft, "день", "дня", "дней")}${top ? `: ${top} в день` : ""}.`, b.save ? `Ещё ${rub(b.save)} в месяц — в накопления.` : ""];
+    return tip("Можно тратить в день", rub(b.month.perDay), lines, { bad: b.short > 0 || b.month.left < 0, foot: `<button type="button" class="btn mini" data-act="expense-add">Расход</button><button type="button" class="btn mini" data-nav="expenses">Подробно</button>` });
+  }
   function coversText(m) {
     if (m < 1) return `${Math.max(0, Math.round(m * 30))} ${plural(Math.max(0, Math.round(m * 30)), "день", "дня", "дней")}`;
     const r = Math.round(m * 10) / 10;
     return `${pf.format(r)} мес.`;
   }
   function moneyFace() {
-    return `<div class="home-left tips">${needTip()}${nextTip()}${graceTip()}${planTip()}${cushionTip()}</div>
+    return `<div class="home-left tips">${needTip()}${spendTip()}${nextTip()}${graceTip()}${planTip()}${cushionTip()}</div>
       <div class="home-right">
         <section class="panel" style="flex:1"><div class="panel-head"><h2>Ближайшие платежи</h2></div><div class="scroll">${upcomingRows()}</div></section>
         <section class="panel"><div class="panel-head"><h2>Кредитные карты</h2></div>${cardsBlock()}</section>
@@ -590,7 +601,7 @@
     const people = list.filter((d) => d.type === "person").reduce((s, d) => s + d.balance, 0);
     const path = D.minimumPath(data);
     const pathText = !total ? "долгов нет" : Number.isFinite(path.months) ? `без долгов через ${path.months} мес., проценты ≈ ${rub(path.interest)}` : "минимумы не покрывают проценты";
-    return `${head("Долги", "", `<button type="button" class="btn" data-act="statement">Загрузить выписку</button><button type="button" class="btn" data-act="loan-add">Добавить долг</button><button type="button" class="btn" data-act="card-add">Добавить карту</button>`)}<div class="view-body">
+    return `${head("Долги", "", `<button type="button" class="btn" data-act="statement">Загрузить выписку</button><button type="button" class="btn" data-act="loan-add">Добавить долг</button><button type="button" class="btn" data-act="refi">Сравнить кредит</button><button type="button" class="btn" data-act="card-add">Добавить карту</button>`)}<div class="view-body">
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="kpi is-main"><span>Долги всего</span><b class="num">${rub(total)}</b><small>карты ${rub(fc.cardDebt)}, кредиты ${rub(total - fc.cardDebt - people)}${people ? `, людям ${rub(people)}` : ""}</small></div>
         <div class="kpi"><span>Обязательно в месяц</span><b class="num">${rub(mins)}</b><small>минимумы по картам и платежи по кредитам</small></div>
@@ -754,7 +765,7 @@
   function goalsHtml() {
     const today = todayKey();
     const c = G.cushion(data);
-    const sp = G.savingsPlan(data, today, fc.rentDaily);
+    const sp = G.savingsPlan(data, today, fc.rentDaily, budgetNow().living);
     const goals = data.goals.map((g) => ({ g, st: G.goalStatus(g, today) }));
     const gSaved = goals.reduce((s, x) => s + x.st.saved, 0);
     const gTarget = goals.reduce((s, x) => s + x.st.target, 0);
@@ -764,8 +775,8 @@
     const cushionWhen = !c.left
       ? "Подушка собрана."
       : eta
-        ? `Если откладывать всё свободное после долгов${sp.datedNeed ? " и целей со сроком" : ""} (${rub(sp.rest)} в месяц), подушка соберётся ${inMonth(eta)}.`
-        : "Свободных денег после долгов нет: подушка пока не копится.";
+        ? `Если откладывать то, что остаётся после долгов, трат на жизнь${sp.datedNeed ? " и целей со сроком" : ""} (${rub(sp.rest)} в месяц), подушка соберётся ${inMonth(eta)}.`
+        : "После долгов и трат на жизнь ничего не остаётся: подушка пока не копится. Доля на накопления — в «Расходы → Настроить».";
     const cushionPanel = `<section class="panel cushion"><div class="panel-head"><h2>Подушка безопасности</h2><span class="right"><button type="button" class="btn mini" data-act="cushion">Изменить</button></span></div>
       <div class="plan-big"><b class="num">${rub(c.saved)}</b><span>из ${rub(c.target)}</span></div>
       <div class="bar"><i style="width:${c.pct}%"></i></div>
@@ -796,7 +807,7 @@
       <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">
         <div class="kpi is-main"><span>Подушка</span><b class="num">${c.pct}%</b><small>${rub(c.saved)} из ${rub(c.target)}</small></div>
         <div class="kpi"><span>На цели отложено</span><b class="num">${rub(gSaved)}</b><small>${gTarget ? `из ${rub(gTarget)}` : "целей нет"}</small></div>
-        <div class="kpi"><span>Можно откладывать в месяц</span><b class="num${sp.spare < 0 ? " bad" : ""}">${rub(Math.max(0, sp.spare))}</b><small>после обязательного и плана по долгам</small></div>
+        <div class="kpi"><span>Можно откладывать в месяц</span><b class="num${sp.spare < 0 ? " bad" : ""}">${rub(Math.max(0, sp.spare))}</b><small>после долгов и трат на жизнь</small></div>
         <div class="kpi"><span>Цели со сроком, в месяц</span><b class="num${sp.enough ? "" : " bad"}">${rub(sp.datedNeed)}</b><small>${sp.datedNeed ? (sp.enough ? "успеваешь" : `не хватает ${rub(sp.datedNeed - Math.max(0, sp.spare))}`) : "сроков нет"}</small></div>
       </div>
       <div class="debts-split">
@@ -904,7 +915,7 @@
             <span class="act"><button type="button" class="btn mini btn-danger" data-del="expenses:${e.id}">Удалить</button></span></div>`
           )
           .join("")
-      : `<p class="empty">Непредвиденных расходов нет.</p>`;
+      : `<p class="empty">Трат нет. Вноси их кнопкой «Добавить расход» или загрузи выписку в «Долгах».</p>`;
     const bills = data.bills.length
       ? data.bills
           .map(
@@ -915,15 +926,177 @@
       : `<p class="empty">Обязательных платежей нет: жильё, связь, подписки.</p>`;
     const monthSum = months[5].sum;
     const avg = Math.round(months.slice(0, 5).reduce((s, m) => s + m.sum, 0) / 5);
-    return `${head("Расходы", "", `<button type="button" class="btn" data-act="bill-add">Добавить обязательный</button><button type="button" class="btn" data-act="expense-add">Добавить расход</button>`)}<div class="view-body" style="flex-direction:row">
-      <section class="panel" style="flex:1;min-width:0">
-        <div class="panel-head"><h2>Непредвиденные</h2><span class="right muted" style="font-size:12px">этот месяц <b class="num" style="color:var(--text)">${rub(monthSum)}</b>, в среднем ${rub(avg)}</span></div>
+    return `${head("Расходы", "", `<button type="button" class="btn" data-act="bill-add">Добавить обязательный</button><button type="button" class="btn" data-act="expense-add">Добавить расход</button>`)}<div class="view-body exp-body">
+      <div class="exp-left">
+      ${budgetPanel()}
+      <section class="panel" style="flex:1;min-width:0;min-height:260px">
+        <div class="panel-head"><h2>Траты</h2><span class="right muted" style="font-size:12px">этот месяц <b class="num" style="color:var(--text)">${rub(monthSum)}</b>, в среднем ${rub(avg)}</span></div>
         <div class="bars">${bars}</div>
         <div class="thead" style="grid-template-columns:56px 110px 1fr 130px 90px;margin-top:14px"><span>Дата</span><span>Категория</span><span>Что</span><span class="r">Сумма</span><span></span></div>
         <div class="scroll">${rows}</div>
       </section>
-      <section class="panel" style="width:460px;flex:none"><div class="panel-head"><h2>Обязательные каждый месяц</h2></div><div class="scroll">${bills}</div></section>
+      </div>
+      <section class="panel exp-bills"><div class="panel-head"><h2>Обязательные каждый месяц</h2></div><div class="scroll">${bills}</div></section>
     </div>`;
+  }
+
+  // ---- На жизнь: сколько можно тратить по категориям ----
+  function budgetPanel() {
+    const b = budgetNow();
+    const cols = "minmax(120px,1fr) 90px 150px 150px";
+    const rows = b.cats
+      .map((c) => {
+        const pct = c.limit > 0 ? Math.min(100, Math.round((c.spent / c.limit) * 100)) : c.spent ? 100 : 0;
+        return `<div class="row" style="grid-template-columns:${cols}"><span class="cell2"><span>${esc(c.name === "Другое" ? "Другое и непредвиденное" : c.name)}</span><span class="bar${c.over ? " is-bad" : ""}"><i style="width:${pct}%"></i></span></span>
+          <span class="num r muted">${rub(c.daily)}</span><span class="num r">${nf.format(c.spent)} из ${rub(c.limit)}</span><span class="num r${c.over ? " bad" : ""}">${c.over ? `перерасход ${rub(-c.left)}` : rub(c.perDay)}</span></div>`;
+      })
+      .join("");
+    const how = `${rub(b.income)} доходов − ${rub(b.bills)} обязательных − ${rub(b.debts)} на долги${b.goals ? ` − ${rub(b.goals)} на цели` : ""}${b.save ? ` − ${rub(b.save)} в накопления` : ""} = <b class="num">${rub(b.living)}</b> в месяц на жизнь.`;
+    const warn = b.short
+      ? `<p class="bad">На минимум ${rub(b.minDaily)} в день не хватает ${rub(b.short)} в месяц. Можно взять срок погашения дольше или найти доход.</p>`
+      : b.after <= 0 && b.income
+        ? `<p class="bad">После платежей и долгов на жизнь ничего не остаётся. Возьми срок погашения дольше в «Долгах» или укажи минимум в день в настройке.</p>`
+        : "";
+    return `<section class="panel budget"><div class="panel-head"><h2>На жизнь</h2><span class="right"><button type="button" class="btn mini" data-act="budget">Настроить</button></span></div>
+      <div class="budget-top"><div class="plan-big"><b class="num${b.month.left < 0 ? " bad" : ""}">${rub(b.month.perDay)}</b><span>в день до конца месяца</span></div>
+        <p class="muted">${rub(Math.max(0, b.month.left))} на ${b.month.daysLeft} ${plural(b.month.daysLeft, "день", "дня", "дней")}, потрачено ${rub(b.month.spent)} из ${rub(b.month.limit)}</p></div>
+      <div class="thead" style="grid-template-columns:${cols}"><span>Категория</span><span class="r">План в день</span><span class="r">Потрачено за месяц</span><span class="r">Осталось в день</span></div>
+      ${rows}
+      <p class="muted budget-how">${how}${data.settings.livingInForecast !== false ? " Эти траты уже вычитаются в прогнозе." : ""}</p>${warn}
+    </section>`;
+  }
+
+  function openBudget() {
+    const s = data.settings;
+    const sh = B.shares(s);
+    const values = { saveMode: s.saveMode === "amount" ? "amount" : "pct", savePct: s.savePct === undefined ? 20 : Number(s.savePct), saveAmount: s.saveAmount || "", livingMin: s.livingMin || "", livingInForecast: s.livingInForecast !== false };
+    for (const c of B.CATEGORIES) values[`share_${c}`] = String(sh[c]);
+    drawerState = {
+      kind: "budget",
+      values,
+      custom: () => {
+        const v = drawerState.values;
+        const seg = (key, opts) => `<div class="seg is-small" style="flex-wrap:wrap">${opts.map(([id, l]) => `<button type="button" data-seg="${key}" data-val="${esc(JSON.stringify(id))}" class="${v[key] === id ? "is-on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+        const shares = B.CATEGORIES.map((c) => `<label class="field"><span>${c === "Другое" ? "Другое и непредвиденное" : c}, %</span><input type="text" inputmode="decimal" class="num" data-f="share_${c}" value="${esc(v[`share_${c}`])}"></label>`);
+        const pairs = [];
+        for (let i = 0; i < shares.length; i += 2) pairs.push(`<div class="field-row">${shares[i]}${shares[i + 1] || ""}</div>`);
+        return `<h2>Траты на жизнь</h2><p class="hint">После платежей, долгов и целей остаток делится: часть в накопления, остальное — на жизнь по категориям.</p>
+        <label class="field"><span>В накопления</span>${seg("saveMode", [["pct", "Процент"], ["amount", "Своя сумма"]])}</label>
+        ${v.saveMode === "pct"
+          ? `<label class="field"><span>Сколько процентов остатка</span>${seg("savePct", [0, 10, 20, 30, 50].map((p) => [p, `${p}%`]))}<small class="hint">Когда подушка собрана и целей без срока нет, всё идёт на жизнь.</small></label>`
+          : `<label class="field"><span>Сумма в месяц, ₽</span><input type="text" inputmode="decimal" class="num" data-f="saveAmount" value="${esc(v.saveAmount ? nf.format(parseMoney(String(v.saveAmount)) || 0) : "")}"></label>`}
+        <label class="field"><span>Минимум на жизнь в день, ₽</span><input type="text" inputmode="decimal" class="num" data-f="livingMin" value="${esc(v.livingMin ? String(v.livingMin) : "")}" placeholder="не задан"><small class="hint">Меньше нельзя: если не хватает, покажу сколько.</small></label>
+        <label class="field"><span>Доли категорий</span></label>${pairs.join("")}
+        <label class="field"><span>Вычитать траты на жизнь в прогнозе</span>${seg("livingInForecast", [[true, "Да"], [false, "Нет"]])}</label>
+        ${drawerState.error ? `<p class="err">${esc(drawerState.error)}</p>` : ""}
+        <div class="drawer-actions"><button type="button" class="btn btn-primary" data-dr="budget">Сохранить</button><button type="button" class="btn" data-dr="cancel">Отмена</button></div>`;
+      },
+    };
+    drawRender();
+  }
+  function saveBudget() {
+    readInputs();
+    const v = drawerState.values;
+    const shares = {};
+    let total = 0;
+    for (const c of B.CATEGORIES) {
+      const n = parseMoney(String(v[`share_${c}`] || "0"));
+      if (!Number.isFinite(n) || n < 0) return formError(`Доля «${c}» — число от 0.`);
+      shares[c] = n;
+      total += n;
+    }
+    if (!total) return formError("Хотя бы одна категория должна быть больше нуля.");
+    const s = data.settings;
+    s.spendShares = shares;
+    s.saveMode = v.saveMode;
+    s.savePct = Number(v.savePct) || 0;
+    if (v.saveMode === "amount") {
+      const n = parseMoney(String(v.saveAmount || "0"));
+      if (!Number.isFinite(n) || n < 0) return formError("Нужна сумма в месяц.");
+      s.saveAmount = n;
+    }
+    const min = String(v.livingMin || "").trim() ? parseMoney(String(v.livingMin)) : 0;
+    if (!Number.isFinite(min) || min < 0) return formError("Минимум в день — число.");
+    s.livingMin = min;
+    s.livingInForecast = v.livingInForecast !== false;
+    drawerState = null;
+    drawRender();
+    commit();
+  }
+
+  // ---- Сравнить кредит: рефинансирование выбранных долгов ----
+  function refiCandidates() {
+    return D.debtList(data).filter((d) => d.type !== "person");
+  }
+  function openRefi() {
+    const list = refiCandidates();
+    if (!list.length) return toast("Нечего рефинансировать: нет карт и кредитов с долгом.");
+    drawerState = {
+      kind: "refi",
+      values: { ids: list.filter((d) => d.type === "card").map((d) => d.id), rate: "25", months: 24, fee: "", day: String(new Date().getDate()) },
+      live: () => refiResult(),
+      custom: () => {
+        const v = drawerState.values;
+        const picks = list.map((d) => `<button type="button" data-refi="${esc(d.id)}" class="${v.ids.includes(d.id) ? "is-on" : ""}">${esc(d.name)}, ${rub(d.balance)}</button>`).join("");
+        return `<h2>Сравнить кредит</h2><p class="hint">Закрыть долги одним кредитом наличными. Сравниваю с тем, чтобы закрыть те же долги за тот же срок как сейчас.</p>
+        <label class="field"><span>Что закрыть</span><div class="seg is-small" style="flex-wrap:wrap">${picks}</div></label>
+        <div class="field-row"><label class="field"><span>Ставка, % годовых</span><input type="text" inputmode="decimal" class="num" data-f="rate" value="${esc(v.rate)}"><small class="hint">Лучше ПСК из договора.</small></label>
+        <label class="field"><span>Страховка, комиссия, ₽</span><input type="text" inputmode="decimal" class="num" data-f="fee" value="${esc(v.fee)}" placeholder="0"><small class="hint">Если включают в сумму кредита.</small></label></div>
+        <label class="field"><span>Срок</span><div class="seg is-small">${[12, 24, 36, 48, 60].map((m) => `<button type="button" data-seg="months" data-val="${m}" class="${Number(v.months) === m ? "is-on" : ""}">${m} мес.</button>`).join("")}</div></label>
+        <div id="refi-out">${refiResult()}</div>
+        ${drawerState.error ? `<p class="err">${esc(drawerState.error)}</p>` : ""}
+        <label class="field"><span>Если взял: день платежа</span><input type="text" inputmode="decimal" class="num" data-f="day" value="${esc(v.day)}"></label>
+        <div class="drawer-actions"><button type="button" class="btn btn-primary" data-dr="refi">Взял этот кредит</button><button type="button" class="btn" data-dr="cancel">Закрыть</button></div>`;
+      },
+    };
+    drawRender();
+  }
+  function refiNumbers() {
+    const v = drawerState.values;
+    const rate = parseMoney(String(v.rate || ""));
+    const fee = parseMoney(String(v.fee || "0"));
+    return { rate: Number.isFinite(rate) ? rate : NaN, fee: Number.isFinite(fee) ? fee : 0, months: Number(v.months) || 24 };
+  }
+  function refiResult() {
+    const v = drawerState.values;
+    const n = refiNumbers();
+    if (!v.ids.length) return `<p class="muted">Отметь, какие долги закрыть.</p>`;
+    if (!(n.rate >= 0)) return `<p class="muted">Впиши ставку.</p>`;
+    const r = D.refinance(data, v.ids, n.rate, n.months, n.fee);
+    const line = (label, a, b) => `<div class="row" style="grid-template-columns:1fr 110px 110px"><span class="muted">${label}</span><span class="num r">${a}</span><span class="num r">${b}</span></div>`;
+    const good = r.save > 0;
+    const verdict = good
+      ? `<b class="acc">Выгодно:</b> экономия ${rub(r.save)} за ${n.months} мес., платёж на ${rub(Math.abs(r.oldPay - r.newPay))} ${r.newPay <= r.oldPay ? "меньше" : "больше"}.`
+      : `<b class="bad">Невыгодно:</b> переплатишь на ${rub(-r.save)} больше, чем если гасить как сейчас.`;
+    return `<div class="refi">
+      <div class="thead" style="grid-template-columns:1fr 110px 110px"><span></span><span class="r">Как сейчас</span><span class="r">Кредит</span></div>
+      ${line(`Платёж в месяц, ${n.months} мес.`, rub(r.oldPay), rub(r.newPay))}
+      ${line("Переплата за срок", rub(r.oldOver), rub(r.newOver))}
+      ${line("Сумма кредита", "", rub(r.principal))}
+      <p>${verdict}</p>
+      ${r.breakeven !== null ? `<p class="muted">Выгодно, пока ставка ниже ${pf.format(r.breakeven)}%. Минимальные платежи по ним сейчас: ${rub(r.mins)} в месяц.</p>` : ""}
+      <p class="muted">Бери только с фиксированной ставкой на весь срок, без льготных месяцев, и проверь, при каких условиях ставку поднимают. Закрытыми картами больше не плати.</p>
+    </div>`;
+  }
+  function applyRefi() {
+    readInputs();
+    const v = drawerState.values;
+    const n = refiNumbers();
+    if (!v.ids.length) return formError("Отметь, какие долги закрыть.");
+    if (!(n.rate >= 0)) return formError("Нужна ставка.");
+    const day = Math.round(parseMoney(String(v.day || "")));
+    if (!(day >= 1 && day <= 31)) return formError("День платежа — от 1 до 31.");
+    const r = D.refinance(data, v.ids, n.rate, n.months, n.fee);
+    for (const c of data.cards) if (v.ids.includes(c.id)) {
+      c.debt = 0;
+      delete c.minPayment;
+    }
+    data.loans = data.loans.filter((l) => !v.ids.includes(l.id));
+    data.loans.push({ id: uid(), kind: "credit", name: "Рефинансирование", balance: r.principal, rate: n.rate, payment: r.newPay, left: n.months, day });
+    drawerState = null;
+    drawRender();
+    commit();
+    toast(`Долги закрыты, добавлен кредит ${rub(r.principal)} на ${n.months} мес.`);
   }
 
   // ---------- Настройки ----------
@@ -1084,12 +1257,12 @@
       defaults: { day: 10 },
     },
     expenses: {
-      title: ["Непредвиденный расход", "Расход"],
+      title: ["Расход", "Расход"],
       fields: [
         { key: "amount", label: "Сумма, ₽", type: "money", half: true },
         { key: "date", label: "Дата", type: "date", half: true },
         { key: "category", label: "Категория", type: "seg", options: CATEGORIES.map((c) => [c, c]) },
-        { key: "note", label: "Что", type: "text", placeholder: "Ремонт телефона" },
+        { key: "note", label: "Что", type: "text", placeholder: "Продукты" },
         { key: "accountId", label: "Списать со счёта", type: "seg", options: () => [["", "Не списывать"], ...data.accounts.map((a) => [a.id, a.name])] },
       ],
       defaults: () => ({ date: todayKey(), category: "Другое", accountId: data.accounts[0] ? data.accounts[0].id : "" }),
@@ -1171,7 +1344,14 @@
 
   // Подсказки и рассчитанные значения обновляются по ходу ввода, без перерисовки формы
   document.addEventListener("input", (event) => {
-    if (!drawerState || drawerState.custom || !event.target.closest("#drawer")) return;
+    if (!drawerState || !event.target.closest("#drawer")) return;
+    if (drawerState.custom) {
+      if (!drawerState.live) return;
+      readInputs();
+      const out = $("refi-out");
+      if (out) out.innerHTML = drawerState.live();
+      return;
+    }
     readInputs();
     const spec = FORMS[drawerState.kind];
     for (const f of spec.fields) {
@@ -1411,6 +1591,8 @@
       if (act.dataset.act === "rentbot") return openRentbot();
       if (act.dataset.act === "quiet") return openQuiet();
       if (act.dataset.act === "cushion") return openCushion();
+      if (act.dataset.act === "budget") return openBudget();
+      if (act.dataset.act === "refi") return openRefi();
       if (act.dataset.act === "statement") return openStatement();
       if (act.dataset.act === "onboard-done") {
         data.settings.onboarded = true;
@@ -1430,6 +1612,14 @@
       if (map[act.dataset.act]) return openForm(map[act.dataset.act]);
     }
     // боковая форма
+    const rf = t.closest("[data-refi]");
+    if (rf && drawerState) {
+      readInputs();
+      const ids = drawerState.values.ids;
+      const id = rf.dataset.refi;
+      drawerState.values.ids = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+      return drawRender();
+    }
     const seg = t.closest("[data-seg]");
     if (seg && drawerState) {
       readInputs();
@@ -1443,6 +1633,8 @@
       if (dr.dataset.dr === "rentbot") return saveRentbot();
       if (dr.dataset.dr === "quiet") return saveQuiet();
       if (dr.dataset.dr === "cushion") return saveCushion();
+      if (dr.dataset.dr === "budget") return saveBudget();
+      if (dr.dataset.dr === "refi") return sure(dr, applyRefi);
       if (dr.dataset.dr === "statement") return applyStatement();
       if (dr.dataset.dr === "save-money") return confirmSave();
       drawerState = null;

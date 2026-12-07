@@ -10,7 +10,7 @@
     "prepare:brand": "node scripts/make-icon.js",
     "build": "npm run prepare:brand && electron-builder --win dir",
     "install:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-local.ps1",
-    "test": "node tests/forecast.test.js && node tests/debts.test.js && node tests/goals.test.js && node tests/statement.test.js && node tests/remind.test.js"
+    "test": "node tests/forecast.test.js && node tests/debts.test.js && node tests/goals.test.js && node tests/statement.test.js && node tests/remind.test.js && node tests/budget.test.js"
   },
   "devDependencies": {
     "electron": "^33.2.1",

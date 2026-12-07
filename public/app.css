@@ -274,3 +274,24 @@ h1, h2, h3, p { margin: 0; }
 .start-step.is-done .start-n { border-color: var(--accent); color: var(--accent); }
 .start-act { display: flex; gap: 8px; align-items: center; }
 .start .tip-foot { margin-top: 14px; gap: 14px; }
+
+/* Расходы: на жизнь по категориям */
+.exp-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+.budget { flex: none; }
+.budget-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.budget-top p { font-size: 13px; }
+.budget .cell2 .bar { margin-top: 5px; max-width: 160px; }
+.budget-how { font-size: 12px; margin-top: 10px; line-height: 1.45; }
+.budget-how b { color: var(--text); font-weight: 600; }
+.budget .bad { font-size: 13px; margin-top: 6px; }
+.tips > .tip:last-child:nth-child(even) { grid-column: 1 / -1; }
+.refi { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; }
+.refi p { font-size: 13px; line-height: 1.45; margin-top: 6px; }
+.exp-body { flex-direction: row; }
+.exp-bills { width: 400px; flex: none; }
+.budget-top { flex-wrap: wrap; }
+@media (max-width: 1240px) {
+  .exp-body { flex-direction: column; overflow-y: auto; }
+  .exp-left { flex: none; overflow: visible; }
+  .exp-bills { width: auto; flex: none; min-height: 200px; }
+}

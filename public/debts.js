@@ -277,6 +277,54 @@
     return { months: n, rows, need, total, flow, diff: flow.free - need, overpay: Math.max(0, need * n - total) };
   }
 
+  // Рефинансирование: закрыть выбранные долги одним кредитом (ставка, срок, страховка/комиссия в сумме кредита).
+  // «Как сейчас» — закрыть те же долги за тот же срок по их ставкам. Порог — ставка, при которой выгода нулевая.
+  function refinance(data, ids, rate, months, fee) {
+    const n = Math.max(1, Math.round(num(months) || 24));
+    const pick = debtList(data).filter((d) => d.type !== "person" && (ids || []).includes(d.id));
+    const total = pick.reduce((s, d) => s + d.balance, 0);
+    const principal = total + Math.max(0, money(fee));
+    const oldRows = pick.map((d) => {
+      const free = d.card && d.card.grace && bankOf(d.card).grace === "statement";
+      const own = d.type === "loan" && d.min && Number.isFinite(d.left) && d.left > 0 && d.left <= n;
+      const pay = own ? d.min : annuity(d.balance, free ? 0 : d.rate, n);
+      const count = own ? d.left : n;
+      return { id: d.id, name: d.name, balance: d.balance, rate: free ? 0 : d.rate, min: d.min || 0, pay, cost: pay * count };
+    });
+    const oldCost = oldRows.reduce((s, r) => s + r.cost, 0);
+    const oldPay = oldRows.reduce((s, r) => s + r.pay, 0);
+    const mins = oldRows.reduce((s, r) => s + r.min, 0);
+    const newPay = annuity(principal, rate, n);
+    const newCost = newPay * n;
+    // Порог ставки: при какой переплата по новому кредиту равна «как сейчас»
+    let breakeven = null;
+    if (total > 0 && oldCost > principal) {
+      let lo = 0;
+      let hi = 300;
+      for (let i = 0; i < 60; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (annuity(principal, mid, n) * n > oldCost) hi = mid;
+        else lo = mid;
+      }
+      breakeven = Math.round(lo * 10) / 10;
+    } else if (total > 0) breakeven = 0;
+    return {
+      months: n,
+      total,
+      principal,
+      rows: oldRows,
+      oldPay,
+      oldCost: Math.round(oldCost),
+      oldOver: Math.round(oldCost - total),
+      mins,
+      newPay,
+      newCost: Math.round(newCost),
+      newOver: Math.round(newCost - total),
+      save: Math.round(oldCost - newCost),
+      breakeven,
+    };
+  }
+
   // Старые карты (дата платежа одной датой, план «минимум/вся выписка») → дни месяца и «есть ли льгота»
   function migrateCard(card) {
     const c = { ...card };
@@ -294,7 +342,7 @@
     return c;
   }
 
-  const api = { BANKS, bankOf, cardMin, cardMinAuto, cardRate, payDayOf, payDates, nextStatement, cardEvents, annuity, monthsToPay, presentValue, loanTerms, debtList, minimumPath, monthlyFlow, payoffPlan, migrateCard };
+  const api = { BANKS, bankOf, cardMin, cardMinAuto, cardRate, payDayOf, payDates, nextStatement, cardEvents, annuity, monthsToPay, presentValue, loanTerms, debtList, minimumPath, monthlyFlow, payoffPlan, refinance, migrateCard };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Debts = api;
 })(typeof window !== "undefined" ? window : globalThis);
