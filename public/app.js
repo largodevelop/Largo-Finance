@@ -322,7 +322,7 @@
   }
   function planTip() {
     const months = Number(data.settings.payoffMonths) || 12;
-    const plan = D.payoffPlan(data, months, fc.rentDaily);
+    const plan = D.payoffPlan(data, months, fc.rentDaily, todayKey());
     if (!plan.total) return tip("Долги", "0 ₽", ["Долгов нет. Свободно в месяц около " + rub(plan.flow.free) + "."]);
     const verdict = plan.diff >= 0 ? `Хватает: останется ${rub(plan.diff)} в месяц.` : `Не хватает ${rub(-plan.diff)} в месяц, это ${rub(Math.ceil(-plan.diff / 30))} в день.`;
     return tip(`Без долгов к ${targetMonth(months)}`, `${rub(plan.need)} <small>в месяц</small>`, [`Свободно в месяц около ${rub(plan.flow.free)}.`, verdict], {
@@ -576,8 +576,10 @@
       ? data.loans
           .map((l) => {
             const t = D.loanTerms(l);
+            const person = l.kind === "person";
+            const when = person ? (l.by ? `до ${shortDate(l.by)}` : "без срока") : Number.isFinite(t.left) ? `${t.left} мес.` : "не гасится";
             return `<div class="row is-click" data-edit="loans:${l.id}" title="Изменить" style="grid-template-columns:${loanCols}"><span class="cell2"><span>${esc(l.name)}</span><small class="muted">${kindName[l.kind || "credit"]}${t.rate ? `, ${pf.format(t.rate)}%` : ""}</small></span>
-              <span class="num r">${rub(t.balance)}</span><span class="num r">${rub(t.payment)}</span><span class="r muted">${l.day}-го</span><span class="r muted">${Number.isFinite(t.left) ? `${t.left} мес.` : "не гасится"}</span>
+              <span class="num r">${rub(t.balance)}</span><span class="num r">${person ? "—" : rub(t.payment)}</span><span class="r muted">${person ? "—" : `${l.day}-го`}</span><span class="r muted">${when}</span>
               <span class="act"><button type="button" class="btn mini btn-danger" data-del="loans:${l.id}">Удалить</button></span></div>`;
           })
           .join("")
@@ -585,11 +587,12 @@
     const list = D.debtList(data);
     const total = list.reduce((s, d) => s + d.balance, 0);
     const mins = list.reduce((s, d) => s + (d.min || 0), 0);
+    const people = list.filter((d) => d.type === "person").reduce((s, d) => s + d.balance, 0);
     const path = D.minimumPath(data);
     const pathText = !total ? "долгов нет" : Number.isFinite(path.months) ? `без долгов через ${path.months} мес., проценты ≈ ${rub(path.interest)}` : "минимумы не покрывают проценты";
-    return `${head("Долги", "", `<button type="button" class="btn" data-act="statement">Загрузить выписку</button><button type="button" class="btn" data-act="loan-add">Добавить кредит</button><button type="button" class="btn" data-act="card-add">Добавить карту</button>`)}<div class="view-body">
+    return `${head("Долги", "", `<button type="button" class="btn" data-act="statement">Загрузить выписку</button><button type="button" class="btn" data-act="loan-add">Добавить долг</button><button type="button" class="btn" data-act="card-add">Добавить карту</button>`)}<div class="view-body">
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-        <div class="kpi is-main"><span>Долги всего</span><b class="num">${rub(total)}</b><small>карты ${rub(fc.cardDebt)}, кредиты ${rub(total - fc.cardDebt)}</small></div>
+        <div class="kpi is-main"><span>Долги всего</span><b class="num">${rub(total)}</b><small>карты ${rub(fc.cardDebt)}, кредиты ${rub(total - fc.cardDebt - people)}${people ? `, людям ${rub(people)}` : ""}</small></div>
         <div class="kpi"><span>Обязательно в месяц</span><b class="num">${rub(mins)}</b><small>минимумы по картам и платежи по кредитам</small></div>
         <div class="kpi"><span>Если платить только обязательное</span><b class="num">${!total ? "—" : Number.isFinite(path.months) ? `${path.months} мес.` : "∞"}</b><small>${pathText}</small></div>
       </div>
@@ -610,13 +613,13 @@
   const PAYOFF_OPTS = [6, 12, 18, 24, 36];
   function planPanel() {
     const months = Number(data.settings.payoffMonths) || 12;
-    const plan = D.payoffPlan(data, months, fc.rentDaily);
+    const plan = D.payoffPlan(data, months, fc.rentDaily, todayKey());
     const periods = PAYOFF_OPTS.map((m) => `<button type="button" data-payoff="${m}" class="${months === m ? "is-on" : ""}">${m} мес</button>`).join(" / ");
     if (!plan.total) return `<section class="panel plan"><div class="panel-head"><h2>План погашения</h2></div><p class="empty">Долгов нет.</p></section>`;
     const rows = plan.rows
       .slice()
       .sort((a, b) => b.rate - a.rate)
-      .map((r) => `<div class="row" style="grid-template-columns:1fr auto"><span class="cell2"><span>${esc(r.name)}</span><small class="muted">${rub(r.balance)}${r.rate ? `, ${pf.format(r.rate)}%` : ""}</small></span><span class="num r">${rub(r.need)}</span></div>`)
+      .map((r) => `<div class="row" style="grid-template-columns:1fr auto"><span class="cell2"><span>${esc(r.name)}</span><small class="muted">${rub(r.balance)}${r.rate ? `, ${pf.format(r.rate)}%` : r.type === "person" ? (r.by ? `, вернуть до ${shortDate(r.by)}` : ", без процентов") : ""}</small></span><span class="num r">${rub(r.need)}</span></div>`)
       .join("");
     const f = plan.flow;
     return `<section class="panel plan"><div class="panel-head"><h2>План погашения</h2></div>
@@ -1050,14 +1053,16 @@
       title: ["Новый долг", "Долг"],
       fields: [
         { key: "kind", label: "Что это", type: "seg", options: LOAN_KINDS },
-        { key: "name", label: "Название", type: "text", placeholder: (v) => ({ credit: "Кредит наличными", installment: "Рассрочка на телефон", person: "Долг другу" })[v.kind || "credit"] },
-        { key: "balance", label: "Осталось вернуть, ₽", type: "money", half: true, placeholder: (v) => { const t = D.loanTerms(loanOf(v)); return t.balance ? nf.format(t.balance) : ""; } },
+        { key: "name", label: "Название", type: "text", placeholder: (v) => ({ credit: "Кредит наличными", installment: "Рассрочка на телефон", person: "Кому: например, Саше" })[v.kind || "credit"] },
+        { key: "balance", label: "Осталось вернуть, ₽", type: "money", half: true, show: (v) => v.kind !== "person", placeholder: (v) => { const t = D.loanTerms(loanOf(v)); return t.balance ? nf.format(t.balance) : ""; } },
         { key: "rate", label: "Ставка, % годовых", type: "money", half: true, show: (v) => (v.kind || "credit") === "credit" },
-        { key: "day", label: "День платежа", type: "day", half: true },
-        { key: "payment", label: "Платёж в месяц, ₽", type: "money", half: true, placeholder: (v) => { const t = D.loanTerms(loanOf(v)); return t.payment ? nf.format(t.payment) : ""; } },
-        { key: "left", label: "Осталось месяцев", type: "int", half: true, placeholder: (v) => { const t = D.loanTerms(loanOf(v)); return t.left && Number.isFinite(t.left) ? String(t.left) : ""; } },
+        { key: "balance", label: "Сколько должен, ₽", type: "money", show: (v) => v.kind === "person" },
+        { key: "by", label: "Вернуть до", type: "date", optional: true, show: (v) => v.kind === "person", hint: () => "Можно без даты. С датой долг появится в календаре и напоминаниях." },
+        { key: "day", label: "День платежа", type: "day", half: true, show: (v) => v.kind !== "person" },
+        { key: "payment", label: "Платёж в месяц, ₽", type: "money", half: true, show: (v) => v.kind !== "person", placeholder: (v) => { const t = D.loanTerms(loanOf(v)); return t.payment ? nf.format(t.payment) : ""; } },
+        { key: "left", label: "Осталось месяцев", type: "int", half: true, show: (v) => v.kind !== "person", placeholder: (v) => { const t = D.loanTerms(loanOf(v)); return t.left && Number.isFinite(t.left) ? String(t.left) : ""; } },
       ],
-      hint: () => "Остаток и что-то одно: платёж в месяц или сколько месяцев осталось. Второе посчитается само.",
+      hint: (v) => (v.kind === "person" ? "Без процентов и графика: просто сумма. Вернули часть — поменяй сумму." : "Остаток и что-то одно: платёж в месяц или сколько месяцев осталось. Второе посчитается само."),
       defaults: { kind: "credit", day: 25 },
     },
     goals: {
@@ -1170,6 +1175,7 @@
     readInputs();
     const spec = FORMS[drawerState.kind];
     for (const f of spec.fields) {
+      if (f.show && !f.show(drawerState.values)) continue;
       const el = $("drawer").querySelector(`[data-f="${f.key}"]`);
       if (el && typeof f.placeholder === "function") el.placeholder = f.placeholder(drawerState.values);
       const h = $("drawer").querySelector(`[data-hint="${f.key}"]`);
@@ -1220,9 +1226,14 @@
     if (kind === "loans") {
       if (!String(out.name || "").trim()) out.name = LOAN_KINDS.find(([k]) => k === (out.kind || "credit"))[1];
       if ((out.kind || "credit") !== "credit") out.rate = 0;
+      if (out.kind === "person") {
+        if (!(out.balance > 0)) return formError("Нужна сумма долга.");
+        out.payment = 0;
+        out.left = 0;
+      } else out.by = "";
       const t = D.loanTerms(out);
-      if (!t.payment || !t.left) return formError("Нужен остаток и платёж в месяц или сколько месяцев осталось.");
-      if (!Number.isFinite(t.left)) return formError("Платёж меньше процентов: так долг не уменьшается.");
+      if (out.kind !== "person" && (!t.payment || !t.left)) return formError("Нужен остаток и платёж в месяц или сколько месяцев осталось.");
+      if (out.kind !== "person" && !Number.isFinite(t.left)) return formError("Платёж меньше процентов: так долг не уменьшается.");
       if (!out.balance) out.balance = t.balance;
     }
     if (spec.fields.some((f) => f.type === "date" && !f.optional && (!f.show || f.show(values)) && !out[f.key]) && kind !== "cards") return formError("Нужна дата.");

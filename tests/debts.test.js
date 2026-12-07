@@ -78,4 +78,16 @@ test("только минимумы: срок и переплата", () => {
   assert.strictEqual(D.minimumPath({ cards: [{ id: "t", bank: "tbank", debt: 50000, grace: true }] }).interest, 0);
 });
 
+test("долг человеку: без процентов и обязательных платежей", () => {
+  const F = require("../public/forecast.js");
+  const data = { loans: [{ id: "p", kind: "person", name: "Саша", balance: 30000, by: "2027-03-07" }, { id: "q", kind: "person", name: "Петя", balance: 5000 }] };
+  const list = D.debtList(data);
+  assert.deepStrictEqual(list.map((d) => [d.type, d.balance, d.min, d.rate]), [["person", 30000, 0, 0], ["person", 5000, 0, 0]]);
+  assert.strictEqual(D.minimumPath(data).months, 0, "не входит в «только обязательное»");
+  const plan = D.payoffPlan(data, 12, 0, "2026-12-07");
+  assert.deepStrictEqual(plan.rows.map((r) => r.need), [10000, 417], "к дате возврата — за 3 месяца, без даты — на весь срок");
+  const ev = F.buildEvents(F.prepare(data), "2026-12-07", 120).filter((e) => e.source === "loan");
+  assert.deepStrictEqual(ev.map((e) => [e.date, e.amount]), [["2027-03-07", 30000]], "без даты в календарь не попадает");
+});
+
 if (!process.exitCode) console.log(`${passed} tests passed`);
