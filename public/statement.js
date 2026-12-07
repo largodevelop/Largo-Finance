@@ -5,7 +5,7 @@
 
   // «- 186 827.68», «+ 10 000.00», «13 400.00» → число со знаком
   function money(text) {
-    const t = String(text || "").replace(/[\s ₽]/g, "").replace(",", ".");
+    const t = String(text || "").replace(/[\s\u00a0₽]/g, "").replace(",", ".");
     const m = /^([+-]?)(\d+(?:\.\d+)?)$/.exec(t);
     if (!m) return null;
     return (m[1] === "-" ? -1 : 1) * Number(m[2]);
@@ -29,7 +29,7 @@
     ["Здоровье", /apte|aptek|pharm|аптек|клиник|clinic|stomat|стомат|медиц|med/i],
     ["Транспорт", /taxi|такси|metro|метро|transport|транспорт|azs|азс|lukoil|gazprom|rosneft|parking|парков/i],
     ["Еда", /pyaterochka|пятёроч|пятероч|magnit|магнит|perekrestok|перекрёст|перекрест|vkusvill|вкусвилл|samokat|самокат|lavka|лавка|eda|еда|kfc|burger|mcdonald|cafe|кафе|coffee|кофе|restoran|ресторан|dodo|додо/i],
-    ["Дом", /leroy|леруа|ikea|икеа|hoff|obi|жкх|zhkh|kvartplat|квартпл/i],
+    ["Дом", /leroy|леруа|ikea|икеа|hoff|\bobi\b|жкх|zhkh|kvartplat|квартпл/i],
     ["Техника", /dns|mvideo|м\.видео|eldorado|эльдорадо|citilink|ситилинк|apple|xiaomi|samsung/i],
   ];
   function category(desc) {

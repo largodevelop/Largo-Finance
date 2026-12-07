@@ -74,6 +74,11 @@ test("операции: покупки с категориями, платы о�
   assert.deepStrictEqual(r.fees.map((f) => f.amount), [99, 101]);
 });
 
+test("категории по названию магазина", () => {
+  assert.strictEqual(S.category("Оплата в OBI MOSCOW"), "Дом");
+  assert.strictEqual(S.category("Оплата в ROBINZON"), "Другое", "obi внутри слова не считается");
+});
+
 test("не выписка — null", () => {
   assert.strictEqual(S.parse(["Привет", "мир"]), null);
 });

@@ -17,7 +17,7 @@
   const pf = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
   function rub(v, sign = false) {
     const n = Math.round(Number(v) || 0);
-    const body = `${nf.format(Math.abs(n))} ₽`;
+    const body = `${nf.format(Math.abs(n))}\u00a0₽`;
     if (n < 0) return `−${body}`;
     return sign && n > 0 ? `+${body}` : body;
   }
@@ -39,7 +39,7 @@
   };
   const todayKey = () => F.toKey(new Date());
   function parseMoney(text) {
-    const clean = String(text ?? "").replace(/[\s ₽]/g, "").replace(",", ".").replace("−", "-");
+    const clean = String(text ?? "").replace(/[\s\u00a0₽]/g, "").replace(",", ".").replace("−", "-");
     if (clean === "") return null;
     const n = Number(clean);
     return Number.isFinite(n) ? n : NaN;
@@ -567,7 +567,6 @@
   // ---------- Долги ----------
   function debtsHtml() {
     const bankName = Object.fromEntries(BANKS);
-    const today = todayKey();
     const cardCols = "minmax(140px,1fr) 100px 90px 90px 90px 76px";
     const cards = data.cards.length
       ? data.cards
