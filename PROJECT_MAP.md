@@ -29,7 +29,7 @@ docs/       REFERENCES.md, reference/ (скриншоты), AGENT_PROMPT.md
 |---|---|---|---|
 | `debts.js` | `Debts` | карты, кредиты, план погашения | `BANKS`, `cardMin`, `cardMinAuto`, `cardRate`, `payDayOf`, `payDates`, `cardEvents`, `annuity`, `monthsToPay`, `loanTerms`, `debtList`, `minimumPath`, `monthlyFlow`, `payoffPlan`, `refinance`, `migrateCard` |
 | `goals.js` | `Goals` | подушка и цели (← debts) | `cushion`, `goalStatus`, `savingsPlan`, `mandatoryMonthly`, `monthsUntil` |
-| `budget.js` | `Budget` | сколько можно тратить на жизнь (← debts, goals) | `budget`, `shares`, `CATEGORIES`, `SHARES` |
+| `budget.js` | `Budget` | сколько можно тратить на жизнь, куда уходят деньги (← debts, goals) | `budget`, `outflows`, `shares`, `CATEGORIES`, `SHARES` |
 | `statement.js` | `Statement` | разбор выписки PDF (строки через « \| ») | `parse`, `parseTbankCard`, `money`, `date`, `category` |
 | `forecast.js` | `Forecast` | события и остаток по дням (← debts, budget) | `prepare`, `forecast`, `buildEvents`, `rentbotInfo`, даты (`toKey`, `addDays`, `daysBetween`, `monthly`) |
 | `chart.js` | `LargoChart` | линейный график (перенос из Rent Bot) | `draw` |
@@ -61,7 +61,7 @@ docs/       REFERENCES.md, reference/ (скриншоты), AGENT_PROMPT.md
 ## Формулы
 - **Свободно сейчас** — `F.prepare`: счета без `savings` плюс доступный баланс FunPay.
 - **Прогноз** — `F.forecast`: каждый день остаток + Rent Bot (`daily × rentbotFactor`) − траты на жизнь (`budget().daily`), плюс события `buildEvents` (доходы, платежи, кредиты, `D.cardEvents`).
-- **Нужно заработать к дате** — `forecast().firstGap`: первое списание, после которого остаток < 0. Сумма, дней до него, сколько это в день. Показывает `needTip` в `app.js`.
+- **Нужно заработать к дате** — `forecast().firstGap`: первое списание, после которого остаток < 0. Сумма, дней до него, сколько это в день. Показывает `heroHtml` в `app.js` (вместо «Можно тратить сегодня»).
 - **Минимальный платёж** — `D.cardMin`: процент долга по пресету банка, но не меньше порога и не больше долга (Т 8 % / 600 ₽, Альфа 3 % / 300 ₽, другой 5 % / 500 ₽). Ручной `minPayment` важнее, пока долг не изменился. `cardMinAuto` — без ручного.
 - **Дни карты** — `payDayOf`: день выписки + отсрочка банка (Т +25, Альфа +20). `cardEvents`: льгота «вся выписка», льгота Альфы до `graceEnd`, иначе минимум каждый месяц.
 - **Только минимумы** — `D.minimumPath`: месяцев до нуля и сумма процентов. Долги людям не входят.
@@ -69,16 +69,18 @@ docs/       REFERENCES.md, reference/ (скриншоты), AGENT_PROMPT.md
 - **Рефинансирование** — `D.refinance(data, ids, rate, months, fee)`: «как сейчас» (тот же срок, ставки долгов) против нового аннуитета. Выгода и порог ставки находятся бисекцией.
 - **Подушка** — `G.cushion`: цель = `cushionMonths × mandatoryMonthly` (платежи + минимумы) или своя сумма. Собрано = накопления − отложенное на цели. `covers` — на сколько месяцев хватит.
 - **На жизнь** — `B.budget`: доходы и Rent Bot − платежи − план по долгам − цели со сроком − накопления (% или сумма; 0, если подушка собрана и целей без срока нет) = `living`. Делится на 30 дней и по долям категорий. Месяц: лимит, потрачено, осталось в день.
+- **Куда уходят деньги** — `B.outflows(data, "YYYY-MM")`: обязательные платежи (по плану), долги (обязательные платежи), траты месяца по категориям (факт). Доли в %, больше 9 пунктов — «Остальное».
 - **Цели** — `G.goalStatus` (в месяц до срока), `G.savingsPlan(data, today, rentDaily, living)` (очередь: подушка, потом цели без срока).
 
 ## Экраны (`app.js`, `render()` → `*Html()`)
 - `start` «Начало» → `startHtml`: 5 шагов первой настройки.
-- `home` «Сводка» → `homeHtml`: KPI и три вида. «Деньги» (`moneyFace`: `needTip`, `spendTip`, `nextTip`, `graceTip`, `planTip`, `cushionTip`, ближайшие платежи, карты). «Календарь» (`calFace`). «График» (`chartFace`, `LargoChart`).
+- `home` «Сводка» → `homeHtml`: главный блок `heroHtml` (не хватает денег — «Нужно заработать к дате», хватает — «Можно тратить сегодня» с остатком по категориям), 4 KPI `kpisHtml` (свободно, долги и дата выхода, подушка в днях, Rent Bot или обязательное), ниже три вида. «Деньги» (`moneyFace`: ближайшие платежи с остатком после каждого, карты с льготой и планом). «Календарь» (`calFace`). «График» (`chartFace`, `LargoChart`). Крупные суммы — `big()`: ₽ мельче цифр.
 - `incomes` → `incomesHtml`, `rentbotPanel`.
 - `accounts` → `accountsHtml`.
 - `debts` → `debtsHtml`: карты, кредиты, `planPanel`. Окна: выписка (`openStatement`/`applyStatement`), «Сравнить кредит» (`openRefi`/`applyRefi`).
 - `goals` → `goalsHtml`: подушка, цели, «Отложить» (`openSave`).
-- `expenses` → `expensesHtml`: `budgetPanel` (на жизнь, «Настроить» → `openBudget`), траты, обязательные платежи.
+- `expenses` → `expensesHtml`: `outflowPanel` (круг «Куда уходят деньги» по месяцам, разноцветный, `OUT_COLORS`), `budgetPanel` (на жизнь, «Настроить» → `openBudget`), траты, обязательные платежи.
+- Меню (`NAV_MAIN`): Сводка, Расходы, Долги, Доходы, Счета, Цели; Настройки отдельно.
 - `settings` → `settingsHtml`: Rent Bot, уведомления, данные.
 - Формы: `FORMS` и `openForm`/`saveForm` (поля seg, money, day, date, int; `show`, `hint`, `placeholder` — функции от значений). Своё окно: `drawerState.custom` (+ `live` для пересчёта на лету).
 

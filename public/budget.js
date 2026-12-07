@@ -107,7 +107,34 @@
     };
   }
 
-  const api = { budget, shares, CATEGORIES, SHARES };
+  // Куда уходят деньги за месяц: обязательные платежи (по плану), долги (обязательные платежи), траты по категориям (по факту).
+  // month — "YYYY-MM". Мелочь сверх max пунктов сливается в «Остальное».
+  function outflows(data, month, max = 9) {
+    const items = [];
+    for (const b of (data && data.bills) || []) {
+      const amount = money(b.amount);
+      if (amount > 0) items.push({ name: b.name || "Платёж", amount, kind: "bill" });
+    }
+    const debts = D.debtList(data).reduce((sum, d) => sum + (d.min || 0), 0);
+    if (debts > 0) items.push({ name: "Долги", amount: Math.round(debts), kind: "debt" });
+    const spent = {};
+    for (const e of (data && data.expenses) || []) {
+      if (!e.date || !e.date.startsWith(month)) continue;
+      const c = CATEGORIES.includes(e.category) ? e.category : "Другое";
+      spent[c] = (spent[c] || 0) + money(e.amount);
+    }
+    for (const c of CATEGORIES) if (spent[c] > 0) items.push({ name: c, amount: spent[c], kind: "spend" });
+    items.sort((a, b) => b.amount - a.amount);
+    let list = items;
+    if (items.length > max) {
+      const rest = items.slice(max - 1).reduce((sum, i) => sum + i.amount, 0);
+      list = [...items.slice(0, max - 1), { name: "Остальное", amount: rest, kind: "rest" }];
+    }
+    const total = list.reduce((sum, i) => sum + i.amount, 0);
+    return { total, items: list.map((i) => ({ ...i, weight: total ? Math.round((i.amount / total) * 1000) / 10 : 0 })) };
+  }
+
+  const api = { budget, outflows, shares, CATEGORIES, SHARES };
   if (node) module.exports = api;
   else root.Budget = api;
 })(typeof window !== "undefined" ? window : globalThis);
