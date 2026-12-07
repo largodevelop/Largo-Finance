@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Largo Finance — просмотр в браузере</title>
+<!-- Окно приложения без Electron: window.largo хранит данные в localStorage, при первом открытии — пример. -->
+<link rel="stylesheet" href="../public/fonts.css">
+<link rel="stylesheet" href="../public/app.css">
+<style>@font-face{font-family:x}</style>
+</head>
+<body>
+<script>
+(function () {
+  const t = new Date();
+  const day = (n) => { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); return d.toISOString().slice(0, 10); };
+  const sample = {
+    accounts: [{ id: "a1", name: "Т-Банк Black", kind: "card", balance: 31320 }, { id: "a2", name: "Наличные", kind: "cash", balance: 17000 }],
+    incomes: [{ id: "i1", name: "Аванс", amount: 30000, day: 25, once: false }, { id: "i2", name: "Зарплата", amount: 35000, day: 10, once: false }],
+    cards: [
+      { id: "c1", bank: "tbank", name: "Т-Банк Платинум", limit: 120000, debt: 86400, minPayment: 9800, dueDate: day(8), plan: "min" },
+      { id: "c2", bank: "alfa", name: "Альфа, 60 дней", limit: 80000, debt: 42000, minPayment: 4200, dueDate: day(5), graceEnd: day(29), graceDebt: 42000 },
+    ],
+    loans: [{ id: "l1", name: "Кредит наличными", payment: 14300, day: 15, left: 10 }],
+    bills: [{ id: "b1", name: "Аренда квартиры", amount: 25000, day: 14 }, { id: "b2", name: "Связь", amount: 650, day: 10 }, { id: "b3", name: "Подписки", amount: 1150, day: 28 }],
+    expenses: [{ id: "e1", date: day(-3), amount: 4200, category: "Техника", note: "Ремонт телефона" }, { id: "e2", date: day(-40), amount: 2600, category: "Здоровье", note: "Аптека" }],
+    paid: {},
+    settings: { rentbotDaily: 1270, rentbotFactor: 0.8, horizon: 60 },
+  };
+  const KEY = "largo-finance-preview";
+  window.largo = {
+    load: async () => ({ ok: true, data: JSON.parse(localStorage.getItem(KEY) || "null") || sample }),
+    save: async (d) => { localStorage.setItem(KEY, JSON.stringify(d)); return { ok: true }; },
+    version: async () => "0.1.0",
+    minimize() {}, maximize() {}, close() {},
+    // ?rb=off — Rent Bot не отвечает
+    rentbotLast: async () => (location.search.includes("rb=off") ? { ok: false, error: "offline", text: "Rent Bot не запущен." } : {
+      ok: true, at: Date.now(), avgNet30: 1310, total30: { net: 38900 }, balance: { totalRub: 5400, availableRub: 4870 },
+      days: Array.from({ length: 30 }, (_, i) => { const g = 900 + Math.round(700 * Math.abs(Math.sin(i * 1.7))); return { date: day(i - 29), gross: g, net: Math.round(g * 0.9), refunds: i % 9 === 0 ? 150 : 0, orders: 3 + (i % 5) }; }),
+    }),
+    rentbotRefresh: async () => null, onRentbot() {},
+    onMaximized() {}, getUpdate: async () => ({ available: false }), installUpdate() {}, onUpdateChanged() {},
+  };
+})();
+</script>
+<div id="root"></div>
+<script>
+// Тело окна берём из public/index.html, чтобы не держать вторую копию разметки
+fetch("../public/index.html").then((r) => r.text()).then((html) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script").forEach((s) => s.remove());
+  document.getElementById("root").replaceWith(...doc.body.childNodes);
+  for (const src of ["debts.js", "goals.js", "forecast.js", "chart.js", "app.js"]) {
+    const s = document.createElement("script");
+    s.src = `../public/${src}`;
+    s.async = false;
+    document.body.appendChild(s);
+  }
+});
+</script>
+</body>
+</html>
