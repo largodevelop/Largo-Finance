@@ -5,6 +5,7 @@
   const F = window.Forecast;
   const D = window.Debts;
   const G = window.Goals;
+  const S = window.Statement;
   const api = window.largo || null;
 
   // ---------- утилиты ----------
@@ -586,7 +587,7 @@
     const mins = list.reduce((s, d) => s + (d.min || 0), 0);
     const path = D.minimumPath(data);
     const pathText = !total ? "долгов нет" : Number.isFinite(path.months) ? `без долгов через ${path.months} мес., проценты ≈ ${rub(path.interest)}` : "минимумы не покрывают проценты";
-    return `${head("Долги", "", `<button type="button" class="btn" data-act="loan-add">Добавить кредит</button><button type="button" class="btn" data-act="card-add">Добавить карту</button>`)}<div class="view-body">
+    return `${head("Долги", "", `<button type="button" class="btn" data-act="statement">Загрузить выписку</button><button type="button" class="btn" data-act="loan-add">Добавить кредит</button><button type="button" class="btn" data-act="card-add">Добавить карту</button>`)}<div class="view-body">
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="kpi is-main"><span>Долги всего</span><b class="num">${rub(total)}</b><small>карты ${rub(fc.cardDebt)}, кредиты ${rub(total - fc.cardDebt)}</small></div>
         <div class="kpi"><span>Обязательно в месяц</span><b class="num">${rub(mins)}</b><small>минимумы по картам и платежи по кредитам</small></div>
@@ -651,6 +652,78 @@
       ${step(5, "Largo Rent Bot", rb ? "Прибыль подтянется сама, если бот запущен на этом компьютере." : "Не используется.", true, `<span class="periods"><button type="button" data-yn="rentbotOn:1" class="${rb ? "is-on" : ""}">есть</button> / <button type="button" data-yn="rentbotOn:0" class="${rb ? "" : "is-on"}">нет</button></span>`)}
       <div class="tip-foot"><button type="button" class="btn btn-primary" data-act="onboard-done">Готово</button><span class="muted" style="font-size:12px;align-self:center">Всё можно поменять потом в разделах слева.</span></div>
     </section></div>`;
+  }
+
+  // ---------- выписка банка ----------
+  async function openStatement() {
+    if (!api || !api.statementOpen) return toast("Выписка загружается только в приложении.");
+    const res = await api.statementOpen();
+    if (!res || res.canceled) return;
+    if (!res.ok) return toast(res.error || "PDF не читается.");
+    const st = S.parse(res.lines);
+    if (!st) return toast("Не узнал выписку. Пока понимаю выписки по кредитным картам Т-Банка.");
+    const same = data.cards.find((c) => (st.contract && c.contract === st.contract) || (st.last4 && c.last4 === st.last4)) || data.cards.find((c) => c.bank === st.bank);
+    const known = new Set(data.expenses.map((e) => e.src).filter(Boolean));
+    const fresh = st.buys.filter((b) => !known.has(buyKey(st, b)));
+    drawerState = { kind: "statement", st, fresh, values: { card: same ? same.id : "new", buys: fresh.length > 0 }, custom: statementHtml };
+    drawRender();
+  }
+  const buyKey = (st, b) => `stmt:${st.contract || st.last4}:${b.date}:${b.amount}:${b.desc}`;
+  function statementHtml() {
+    const { st, fresh, values: v } = drawerState;
+    const feeSum = st.fees.reduce((s, f) => s + f.amount, 0);
+    const row = (label, value, cls = "") => `<div class="row" style="grid-template-columns:1fr auto"><span class="muted">${label}</span><span class="num r ${cls}">${value}</span></div>`;
+    const cards = [...data.cards.map((c) => [c.id, c.name]), ["new", "Новая карта"]];
+    return `<h2>Выписка ${st.bank === "tbank" ? "Т-Банка" : "банка"}</h2>
+      <p class="hint">Карта${st.last4 ? ` •${esc(st.last4)}` : ""}, выписка на ${shortDate(st.statementDate)}.</p>
+      ${row(`Долг на ${shortDate(st.statementDate)}`, rub(st.debt), st.over ? "bad" : "")}
+      ${st.over ? `<p class="err">Больше лимита на ${rub(st.over)}.</p>` : ""}
+      ${row("Лимит", rub(st.limit))}
+      ${row(`Минимальный платёж до ${shortDate(st.dueDate)}`, rub(st.minPayment))}
+      ${st.interest ? row(`Проценты за месяц, около ${pf.format(st.rate)}% годовых`, rub(st.interest), "bad") : row("Проценты", "нет")}
+      ${feeSum ? row(`Платы банку: ${st.fees.map((f) => esc(f.desc.replace(/^Плата за /, "").toLowerCase())).join(", ")}`, rub(feeSum)) : ""}
+      ${row("Внесено за месяц", rub(st.paidIn))}
+      ${st.interest ? `<p class="hint">Раз начислены проценты, льготного периода сейчас нет: в прогнозе — минимум и ставка из выписки.</p>` : ""}
+      <label class="field"><span>Какую карту обновить</span><div class="seg is-small" style="flex-wrap:wrap">${cards.map(([id, l]) => `<button type="button" data-seg="card" data-val="${esc(JSON.stringify(id))}" class="${v.card === id ? "is-on" : ""}">${esc(l)}</button>`).join("")}</div></label>
+      <label class="field"><span>Покупки в «Расходы»</span><div class="seg is-small">${[[true, fresh.length ? `Добавить ${fresh.length} на ${rub(fresh.reduce((s, b) => s + b.amount, 0))}` : "Новых нет"], [false, "Не добавлять"]].map(([id, l]) => `<button type="button" data-seg="buys" data-val="${id}" class="${v.buys === id ? "is-on" : ""}"${id && !fresh.length ? " disabled" : ""}>${l}</button>`).join("")}</div><small class="hint">Остатки счетов не меняются: покупки уже в долге по карте.</small></label>
+      <p class="hint">Если после ${shortDate(st.statementDate)} ты платил или тратил с карты, поправь долг в карточке.</p>
+      <div class="drawer-actions"><button type="button" class="btn btn-primary" data-dr="statement">Обновить</button><button type="button" class="btn" data-dr="cancel">Отмена</button></div>`;
+  }
+  function applyStatement() {
+    const { st, fresh, values: v } = drawerState;
+    let card = data.cards.find((c) => c.id === v.card);
+    if (!card) {
+      card = { id: uid(), bank: st.bank, name: st.bank === "tbank" ? "Т-Банк Платинум" : "Кредитная карта", grace: false };
+      data.cards.push(card);
+    }
+    const day = (key) => Number(key.slice(8, 10));
+    Object.assign(card, {
+      bank: st.bank === "other" ? card.bank : st.bank,
+      contract: st.contract || card.contract || "",
+      last4: st.last4 || card.last4 || "",
+      limit: st.limit || card.limit,
+      debt: st.debt,
+      minPayment: st.minPayment,
+      payDay: st.dueDate ? day(st.dueDate) : card.payDay,
+      statementDay: st.statementDate ? day(st.statementDate) : card.statementDay,
+      statementAt: st.statementDate,
+    });
+    if (st.interest > 0) {
+      card.grace = false;
+      card.graceEnd = "";
+      if (st.rate) card.rate = st.rate;
+    }
+    let added = 0;
+    if (v.buys) {
+      for (const b of fresh) {
+        data.expenses.push({ id: uid(), date: b.date, amount: b.amount, category: b.category, note: b.desc.replace(/^Оплата (в |услуг )?/, ""), accountId: "", src: buyKey(st, b) });
+        added += 1;
+      }
+    }
+    drawerState = null;
+    drawRender();
+    toast(`${card.name}: обновлено по выписке${added ? `, покупок в «Расходах»: ${added}` : ""}`);
+    commit();
   }
 
   async function backupExport() {
@@ -1327,6 +1400,7 @@
       if (act.dataset.act === "rentbot") return openRentbot();
       if (act.dataset.act === "quiet") return openQuiet();
       if (act.dataset.act === "cushion") return openCushion();
+      if (act.dataset.act === "statement") return openStatement();
       if (act.dataset.act === "onboard-done") {
         data.settings.onboarded = true;
         view = "home";
@@ -1358,6 +1432,7 @@
       if (dr.dataset.dr === "rentbot") return saveRentbot();
       if (dr.dataset.dr === "quiet") return saveQuiet();
       if (dr.dataset.dr === "cushion") return saveCushion();
+      if (dr.dataset.dr === "statement") return applyStatement();
       if (dr.dataset.dr === "save-money") return confirmSave();
       drawerState = null;
       return drawRender();

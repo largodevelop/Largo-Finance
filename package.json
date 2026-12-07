@@ -10,7 +10,7 @@
     "prepare:brand": "node scripts/make-icon.js",
     "build": "npm run prepare:brand && electron-builder --win dir",
     "install:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-local.ps1",
-    "test": "node tests/forecast.test.js && node tests/debts.test.js && node tests/goals.test.js && node tests/remind.test.js"
+    "test": "node tests/forecast.test.js && node tests/debts.test.js && node tests/goals.test.js && node tests/statement.test.js && node tests/remind.test.js"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -43,9 +43,15 @@
       ],
       "signAndEditExecutable": false
     },
-    "afterPack": "scripts/after-pack.js"
+    "afterPack": "scripts/after-pack.js",
+    "asarUnpack": [
+      "node_modules/pdfjs-dist/**"
+    ]
   },
   "allowScripts": {
     "sharp@0.35.5": true
+  },
+  "dependencies": {
+    "pdfjs-dist": "^4.10.38"
   }
 }

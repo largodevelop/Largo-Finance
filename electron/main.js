@@ -7,6 +7,7 @@ const store = require("./store");
 const updater = require("./updater");
 const rentbot = require("./rentbot");
 const notifier = require("./notifier");
+const { pdfLines } = require("./pdftext");
 
 const APP_ID = "dev.largo.finance";
 let mainWindow = null;
@@ -171,6 +172,16 @@ ipcMain.handle("backup:export", async (_e, data) => {
     return { ok: true, path: res.filePath };
   } catch (error) {
     return { ok: false, error: String((error && error.message) || error) };
+  }
+});
+// Выписка банка: выбрать PDF и отдать окну строки текста (разбирает окно)
+ipcMain.handle("statement:open", async () => {
+  const res = await dialog.showOpenDialog(mainWindow, { title: "Выписка банка", properties: ["openFile"], filters: [{ name: "Выписка PDF", extensions: ["pdf"] }] });
+  if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+  try {
+    return { ok: true, lines: await pdfLines(res.filePaths[0]) };
+  } catch (error) {
+    return { ok: false, error: "PDF не читается." };
   }
 });
 ipcMain.handle("backup:import", async () => {

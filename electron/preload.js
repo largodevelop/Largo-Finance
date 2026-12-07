@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("largo", {
     ipcRenderer.on("rentbot:changed", (_e, result) => cb(result));
   },
   backupExport: (data) => ipcRenderer.invoke("backup:export", data),
+  statementOpen: () => ipcRenderer.invoke("statement:open"),
   backupImport: () => ipcRenderer.invoke("backup:import"),
   notifyCheck: () => ipcRenderer.invoke("notify:check"),
   notifyTest: () => ipcRenderer.invoke("notify:test"),
