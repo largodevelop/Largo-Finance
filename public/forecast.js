@@ -68,6 +68,12 @@
 
     for (const loan of (data && data.loans) || []) {
       const t = D.loanTerms(loan);
+      if (loan.kind === "person") {
+        // Долг человеку — одним платежом в дату возврата; просроченный — сегодня. Без даты в календарь не попадает.
+        const date = loan.by && loan.by < today ? today : loan.by;
+        if (date && date <= to && t.balance > 0) push({ date, kind: "out", source: "loan", refId: loan.id, name: loan.name, amount: t.balance });
+        continue;
+      }
       let left = Number.isFinite(t.left) ? t.left : 999;
       let balance = t.balance;
       for (const date of monthly(loan.day, today, to)) {

@@ -183,6 +183,8 @@
   }
   // Кредит в одном виде: остаток, платёж, сколько платежей осталось
   function loanTerms(loan) {
+    // Долг человеку: без процентов и графика, вернуть всё сразу (к дате или когда получится)
+    if (loan.kind === "person") return { balance: has(loan.balance) ? money(loan.balance) : 0, payment: 0, left: 0, rate: 0, by: loan.by || "" };
     const rate = loan.kind === "credit" || !loan.kind ? num(loan.rate) : 0;
     let balance = has(loan.balance) ? money(loan.balance) : 0;
     let payment = has(loan.payment) ? money(loan.payment) : 0;
@@ -192,6 +194,15 @@
     if (balance && payment && !left) left = monthsToPay(balance, rate, payment);
     if (balance && payment && left && Number.isFinite(left)) left = Math.min(left, monthsToPay(balance, rate, payment));
     return { balance, payment, left, rate };
+  }
+
+  // Сколько месяцев до даты (не меньше 1, неполный месяц — целый)
+  function monthsUntil(today, date) {
+    const a = fromKey(today);
+    const b = fromKey(date);
+    let m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+    if (b.getDate() > a.getDate()) m += 1;
+    return Math.max(1, m);
   }
 
   // ---- план погашения ----
@@ -205,6 +216,10 @@
     }
     for (const l of (data && data.loans) || []) {
       const t = loanTerms(l);
+      if (l.kind === "person") {
+        if (t.balance > 0) out.push({ id: l.id, type: "person", name: l.name || "Долг", balance: t.balance, rate: 0, min: 0, by: t.by, loan: l });
+        continue;
+      }
       if (t.balance <= 0 && !(t.payment && t.left)) continue;
       out.push({ id: l.id, type: "loan", name: l.name || "Кредит", balance: t.balance, rate: t.rate, min: t.payment, left: t.left, loan: l });
     }
@@ -213,7 +228,7 @@
 
   // Платя только обязательное: когда закончатся долги и сколько уйдёт на проценты
   function minimumPath(data, maxMonths = 600) {
-    const list = debtList(data).map((d) => ({ ...d }));
+    const list = debtList(data).filter((d) => d.type !== "person").map((d) => ({ ...d })); // долги людям без процентов и обязательных платежей
     let month = 0;
     let interest = 0;
     let paidNow = 0;
@@ -243,10 +258,13 @@
   }
 
   // Закрыть все долги за months месяцев: сколько вносить в месяц, хватает ли свободных денег
-  function payoffPlan(data, months, rentDaily) {
+  function payoffPlan(data, months, rentDaily, today) {
     const n = Math.max(1, Math.round(num(months) || 12));
     const list = debtList(data);
+    const now = today || toKey(new Date());
     const rows = list.map((d) => {
+      // Долг человеку: поровну до даты возврата, если она раньше срока плана
+      if (d.type === "person") return { ...d, need: Math.ceil(d.balance / (d.by ? Math.min(n, monthsUntil(now, d.by)) : n)) };
       // Кредит, который и так закончится раньше срока, — по графику банка
       const own = d.type === "loan" && d.min && d.left && d.left <= n ? d.min : 0;
       const free = d.card && d.card.grace && bankOf(d.card).grace === "statement"; // гасится целиком каждый месяц — без процентов
