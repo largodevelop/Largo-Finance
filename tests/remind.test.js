@@ -18,7 +18,7 @@ const at = (iso, time = "12:00") => new Date(`${iso}T${time}:00`);
 const base = (extra = {}) => ({
   accounts: [{ id: "a", name: "Карта", balance: 20000 }],
   bills: [{ id: "flat", name: "Аренда", amount: 15000, day: 14 }],
-  settings: { rentbotDaily: 0, rentbotFactor: 0.8 },
+  settings: { rentbotDaily: 0, rentbotFactor: 0.8, livingInForecast: false },
   ...extra,
 });
 

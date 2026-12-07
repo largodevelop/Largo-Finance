@@ -53,7 +53,7 @@ function due(raw, now, sent = {}) {
   const marks = [...new Set([0, ...s.remindDays])];
   const graceMarks = s.notifyGrace ? [...new Set([...marks, GRACE_EXTRA])] : marks;
   const horizon = Math.max(60, ...graceMarks) + 1;
-  const fc = F.forecast(F.prepare(data), today, horizon);
+  const fc = F.forecast(F.prepare(data, today), today, horizon);
   const out = [];
   const add = (item) => {
     if (!sent[item.id]) out.push(item);

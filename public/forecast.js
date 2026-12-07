@@ -42,6 +42,7 @@
   }
 
   const D = typeof module !== "undefined" && module.exports ? require("./debts.js") : root.Debts;
+  const B = typeof module !== "undefined" && module.exports ? require("./budget.js") : root.Budget;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const money = (v) => Math.round(num(v));
 
@@ -96,6 +97,7 @@
     const settings = (data && data.settings) || {};
     const start = ((data && data.accounts) || []).reduce((sum, a) => sum + num(a.balance), 0);
     const rentDaily = Math.max(0, num(settings.rentbotDaily)) * clamp(num(settings.rentbotFactor ?? 0.8), 0, 1);
+    const livingDaily = Math.max(0, num(settings.livingDaily)); // траты на жизнь каждый день (еда, транспорт…)
     const events = buildEvents(data, today, horizon);
     const byDay = new Map();
     for (const ev of events) {
@@ -108,7 +110,7 @@
     let low = { date: today, balance };
     for (let i = 0; i <= horizon; i += 1) {
       const date = addDays(today, i);
-      if (i > 0) balance += rentDaily; // сегодняшний доход уже в остатках
+      if (i > 0) balance += rentDaily - livingDaily; // сегодняшние доход и траты уже в остатках
       for (const ev of byDay.get(date) || []) {
         balance += ev.kind === "in" ? ev.amount : -ev.amount;
         ev.after = Math.round(balance);
@@ -132,6 +134,8 @@
       firstGap,
       low,
       rentDaily: Math.round(rentDaily),
+      livingDaily: Math.round(livingDaily),
+      living30: Math.round(livingDaily * 30),
       out30: events.filter((e) => e.kind === "out" && within(e)).reduce((s, e) => s + e.amount, 0),
       in30: events.filter((e) => e.kind === "in" && within(e)).reduce((s, e) => s + e.amount, 0) + Math.round(rentDaily * 30),
       cardDebt: ((data && data.cards) || []).reduce((s, c) => s + money(c.debt), 0),
@@ -150,12 +154,18 @@
     const funpay = settings.funpayInFree !== false && bal && typeof bal.availableRub === "number" ? Math.max(0, bal.availableRub) : 0;
     return { rb, auto, daily, funpay };
   }
-  function prepare(data) {
+  function prepare(data, today) {
     const info = rentbotInfo(data);
     // Накопления (подушка и цели) — не свободные деньги: в прогнозе не тратятся
     const accounts = ((data && data.accounts) || []).filter((a) => a.kind !== "savings");
     if (info.funpay) accounts.push({ id: "funpay", name: "FunPay", kind: "card", balance: info.funpay });
-    return { ...data, accounts, settings: { ...((data && data.settings) || {}), rentbotDaily: info.daily } };
+    const settings = { ...((data && data.settings) || {}), rentbotDaily: info.daily };
+    // Траты на жизнь из бюджета: Rent Bot в нём считается так же, как в прогнозе
+    if (settings.livingInForecast !== false && B) {
+      const rent = info.daily * clamp(num(settings.rentbotFactor ?? 0.8), 0, 1);
+      settings.livingDaily = B.budget({ ...data, settings }, today || toKey(new Date()), rent).daily;
+    } else settings.livingDaily = 0;
+    return { ...data, accounts, settings };
   }
 
   function clamp(v, a, b) {

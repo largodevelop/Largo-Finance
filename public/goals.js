@@ -81,9 +81,10 @@
 
   // Сколько можно откладывать: свободно в месяц после обязательного и плана погашения долгов.
   // Цели со сроком забирают своё; остаток идёт на подушку и цели без срока — по очереди, подушка первой.
-  function savingsPlan(data, today, rentDaily) {
+  // living — сколько в месяц уходит на жизнь (из бюджета): копится только то, что остаётся после неё
+  function savingsPlan(data, today, rentDaily, living = 0) {
     const plan = D.payoffPlan(data, (data && data.settings && data.settings.payoffMonths) || 12, rentDaily, today);
-    const spare = plan.total ? plan.diff : plan.flow.free;
+    const spare = (plan.total ? plan.diff : plan.flow.free) - Math.max(0, num(living));
     const goals = ((data && data.goals) || []).map((g) => ({ goal: g, st: goalStatus(g, today) }));
     const dated = goals.filter((x) => x.goal.by && !x.st.done);
     const datedNeed = dated.reduce((s, x) => s + x.st.perMonth, 0);
