@@ -70,7 +70,7 @@
   const CATEGORIES = ["Еда", "Транспорт", "Здоровье", "Дом", "Техника", "Другое"];
 
   function blank() {
-    return { version: 1, accounts: [], incomes: [], cards: [], loans: [], bills: [], expenses: [], goals: [], paid: {}, rentbot: null, settings: { rentbotAuto: true, rentbotDaily: 0, rentbotFactor: 0.8, funpayInFree: true, horizon: 60, remindDays: [7, 3, 1], quietOn: true, quietFrom: "23:00", quietTo: "09:00", notifyGap: true, notifyGrace: true, autostart: true, payoffMonths: 12, cushionMode: "months", cushionMonths: 6, cushionAmount: 0 } };
+    return { version: 1, accounts: [], incomes: [], cards: [], loans: [], bills: [], expenses: [], goals: [], paid: {}, rentbot: null, settings: { rentbotAuto: true, rentbotDaily: 0, rentbotFactor: 0.8, funpayInFree: true, horizon: 60, remindDays: [7, 3, 1], quietOn: true, quietFrom: "23:00", quietTo: "09:00", notifyGap: true, notifyGrace: true, autostart: true, payoffMonths: 12, cushionMode: "months", cushionMonths: 6, cushionAmount: 0, rentbotOn: true, onboarded: false } };
   }
   function migrate(raw) {
     const data = Object.assign(blank(), raw || {});
@@ -78,6 +78,8 @@
     data.paid = data.paid && typeof data.paid === "object" ? data.paid : {};
     data.settings = Object.assign(blank().settings, data.settings || {});
     data.cards = data.cards.map(D.migrateCard);
+    // Уже заполненные данные — начальная настройка не нужна
+    if (!raw || !raw.settings || raw.settings.onboarded === undefined) data.settings.onboarded = ["accounts", "incomes", "cards", "loans", "bills"].some((k) => data[k].length);
     return data;
   }
 
@@ -115,6 +117,7 @@
     incomes: '<path d="M12 3v18"/><path d="M17 8c0-2-2-3-5-3s-5 1-5 3 2 3 5 3 5 1 5 3-2 3-5 3-5-1-5-3"/>',
     accounts: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h14a4 4 0 0 1 4 4"/><circle cx="16.5" cy="14.5" r="1"/>',
     debts: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
+    start: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
     goals: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
     expenses: '<path d="M4 4h16v16l-3-2-3 2-2-2-2 2-3-2-3 2z"/><path d="M8 9h8M8 13h5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
@@ -137,7 +140,7 @@
     const counts = { accounts: data.accounts.length, incomes: data.incomes.length, debts: data.cards.length + data.loans.length, goals: data.goals.length };
     const item = ([id, label]) =>
       `<button type="button" class="nav-item${view === id ? " is-active" : ""}" data-nav="${id}">${icon(id)}<span>${label}</span>${counts[id] ? `<span class="nav-count">${counts[id]}</span>` : ""}</button>`;
-    $("nav-main").innerHTML = NAV_MAIN.map(item).join("");
+    $("nav-main").innerHTML = (data.settings.onboarded ? NAV_MAIN : [["start", "Начало"], ...NAV_MAIN]).map(item).join("");
     $("nav-setup").innerHTML = NAV_SETUP.map(item).join("");
   }
   document.addEventListener("click", (event) => {
@@ -160,7 +163,9 @@
     const d = new Date(ms);
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
+  const rbOn = () => data.settings.rentbotOn !== false;
   function rbStatus() {
+    if (!rbOn()) return "";
     const rb = rbData();
     if (rbLive && rbLive.ok) return `Rent Bot подключён, обновлено в ${hhmm(rbLive.at)}`;
     if (rbLive && !rbLive.ok) return rb ? `${rbLive.text} Данные от ${numDate(F.toKey(new Date(rb.at)))} ${hhmm(rb.at)}` : rbLive.text;
@@ -168,7 +173,7 @@
     return rbDaily() > 0 ? `Rent Bot: ${rub(rbDaily())} в день, вручную` : "Rent Bot не подключён";
   }
   function applyRentbot(res) {
-    if (!res) return;
+    if (!res || !rbOn()) return;
     rbLive = res;
     if (res.ok) {
       data.rentbot = {
@@ -189,7 +194,7 @@
     fc = F.forecast(forecastInput(), todayKey(), Number(data.settings.horizon) || 60);
     renderNav();
     const main = $("main");
-    const html = { home: homeHtml, incomes: incomesHtml, accounts: accountsHtml, debts: debtsHtml, goals: goalsHtml, expenses: expensesHtml, settings: settingsHtml }[view]();
+    const html = { start: startHtml, home: homeHtml, incomes: incomesHtml, accounts: accountsHtml, debts: debtsHtml, goals: goalsHtml, expenses: expensesHtml, settings: settingsHtml }[view]();
     main.innerHTML = html;
     if (!fresh) main.querySelectorAll(".view-body").forEach((el) => (el.style.animation = "none"));
     if (view === "home") afterHome(fresh);
@@ -215,7 +220,9 @@
       <div class="kpi is-main"><span>Свободно сейчас</span><b class="num">${rub(fc.start)}</b><small>${data.accounts.length ? `${data.accounts.length} ${plural(data.accounts.length, "счёт", "счёта", "счетов")}${funpayRub() ? ` и FunPay ${rub(funpayRub())}` : ""}` : funpayRub() ? `FunPay ${rub(funpayRub())}` : "добавь счета"}</small></div>
       <div class="kpi"><span>Платежи, 30 дней</span><b class="num">${rub(fc.out30)}</b></div>
       <div class="kpi"><span>Придёт, 30 дней</span><b class="num">${rub(fc.in30)}</b></div>
-      ${rbData()
+      ${!rbOn()
+        ? `<div class="kpi"><span>Обязательно в месяц</span><b class="num">${rub(G.mandatoryMonthly(data).total)}</b><small>платежи и долги</small></div>`
+        : rbData()
         ? `<div class="kpi"><span>Rent Bot, 30 дней</span><b class="num acc">${rub(rbData().total30.net || 0)}</b><small>факт, ${rub(rbData().avgNet30)} в день</small></div>`
         : `<div class="kpi"><span>Rent Bot, 30 дней</span><b class="num acc">${rub(fc.rentDaily * 30)}</b><small>${fc.rentDaily ? "прогноз" : "не подключён"}</small></div>`}
       <div class="kpi"><span>Долги всего</span><b class="num">${rub(D.debtList(data).reduce((s, d) => s + d.balance, 0))}</b><small>карты ${rub(fc.cardDebt)}</small></div>
@@ -285,7 +292,7 @@
     const g = fc.firstGap;
     const m = monthNet();
     const month = `До конца месяца придёт ${rub(m.inc)}, уйдёт ${rub(m.out)}: <b class="num${m.net < 0 ? " bad" : ""}">${m.net >= 0 ? "+" : "−"}${rub(Math.abs(m.net))}</b>.`;
-    const rent = fc.rentDaily ? `Rent Bot в прогнозе уже учтён: ${rub(fc.rentDaily)} в день.` : "Rent Bot в прогнозе не учтён.";
+    const rent = !rbOn() ? "" : fc.rentDaily ? `Rent Bot в прогнозе уже учтён: ${rub(fc.rentDaily)} в день.` : "Rent Bot в прогнозе не учтён.";
     if (!g) {
       const total = data.accounts.length + data.cards.length + data.bills.length + data.incomes.length + data.loans.length;
       if (!total) return tip("Нужно заработать", "—", ["Добавь счета, доходы и платежи: здесь появится, сколько нужно заработать и к какому дню."], { wide: true });
@@ -486,13 +493,13 @@
     return `${head("Доходы", "", `<button type="button" class="btn" data-act="income-add">Добавить доход</button>`)}<div class="view-body">
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="kpi"><span>Зарплата и регулярные, в месяц</span><b class="num">${rub(monthly)}</b></div>
-        <div class="kpi"><span>Rent Bot, в день</span><b class="num acc">${rub(rbDaily())}</b><small>${rbAuto() ? "среднее за 30 дней" : "вручную"}, в прогнозе ${Math.round(data.settings.rentbotFactor * 100)}%: ${rub(fc.rentDaily)}</small></div>
+        ${rbOn() ? `<div class="kpi"><span>Rent Bot, в день</span><b class="num acc">${rub(rbDaily())}</b><small>${rbAuto() ? "среднее за 30 дней" : "вручную"}, в прогнозе ${Math.round(data.settings.rentbotFactor * 100)}%: ${rub(fc.rentDaily)}</small></div>` : `<div class="kpi"><span>Разовые поступления</span><b class="num">${rub(data.incomes.filter((i) => i.once && i.date >= todayKey()).reduce((s, i) => s + Number(i.amount || 0), 0))}</b><small>впереди</small></div>`}
         <div class="kpi"><span>Придёт за 30 дней</span><b class="num">${rub(fc.in30)}</b></div>
       </div>
       <section class="panel" style="flex:1"><div class="panel-head"><h2>Поступления</h2></div>
         <div class="thead" style="grid-template-columns:1fr 140px 140px 150px"><span>Название</span><span>Когда</span><span class="r">Сумма</span><span></span></div>
         <div class="scroll">${rows}</div></section>
-      ${rentbotPanel()}
+      ${rbOn() ? rentbotPanel() : ""}
     </div>`;
   }
 
@@ -514,7 +521,7 @@
   }
   let incAnim = 0;
   function afterIncomes(fresh) {
-    if (!rbData()) return;
+    if (!rbOn() || !rbData()) return;
     if (fresh) incAnim += 1;
     window.LargoChart.draw($("rb-chart"), rbPoints(), {
       animKey: String(incAnim),
@@ -617,13 +624,52 @@
       <div class="scroll">${rows}</div>
       <div class="plan-sum">
         <div class="row" style="grid-template-columns:1fr auto"><span class="muted">Зарплата и регулярные доходы</span><span class="num r">${rub(f.income)}</span></div>
-        <div class="row" style="grid-template-columns:1fr auto"><span class="muted">Rent Bot, ${Math.round((Number(data.settings.rentbotFactor) || 0.8) * 100)}% от средней</span><span class="num r">${rub(f.rent)}</span></div>
+        ${rbOn() ? `<div class="row" style="grid-template-columns:1fr auto"><span class="muted">Rent Bot, ${Math.round((Number(data.settings.rentbotFactor) || 0.8) * 100)}% от средней</span><span class="num r">${rub(f.rent)}</span></div>` : ""}
         <div class="row" style="grid-template-columns:1fr auto"><span class="muted">Обязательные платежи</span><span class="num r">−${rub(f.bills)}</span></div>
         <div class="row" style="grid-template-columns:1fr auto"><span class="muted">На долги</span><span class="num r">−${rub(plan.need)}</span></div>
         <div class="row plan-total" style="grid-template-columns:1fr auto"><span>${plan.diff >= 0 ? "Остаётся в месяц" : "Не хватает в месяц"}</span><span class="num r ${plan.diff >= 0 ? "" : "bad"}">${rub(Math.abs(plan.diff))}</span></div>
       </div>
       <p class="muted plan-note">${plan.diff >= 0 ? `Когда долги закроются, эти ${rub(plan.need)} в месяц освободятся.` : `Нужно зарабатывать ещё ${rub(Math.ceil(-plan.diff / 30))} в день или взять срок дольше.`} Проценты за срок ≈ ${rub(plan.overpay)}.</p>
     </section>`;
+  }
+
+  // ---------- Начало: первая настройка ----------
+  function startHtml() {
+    const step = (n, title, text, done, buttons) => `<div class="start-step${done ? " is-done" : ""}">
+        <span class="start-n num">${done ? "✓" : n}</span>
+        <span class="cell2"><span>${title}</span><small class="muted">${text}</small></span>
+        <span class="start-act">${buttons}</span></div>`;
+    const btn = (act, label) => `<button type="button" class="btn mini" data-act="${act}">${label}</button>`;
+    const cnt = (n, one, few, many) => (n ? `${n} ${plural(n, one, few, many)}` : "");
+    const rb = data.settings.rentbotOn !== false;
+    return `${head("Начало")}<div class="view-body"><section class="panel start">
+      <div class="panel-head"><h2>Пять шагов, и прогноз готов</h2></div>
+      ${step(1, "Счета", cnt(data.accounts.length, "счёт", "счёта", "счетов") || "Карты и наличные с остатком на сегодня.", data.accounts.length, btn("account-add", "Добавить счёт"))}
+      ${step(2, "Доходы", cnt(data.incomes.length, "доход", "дохода", "доходов") || "Зарплата, аванс: сумма и число месяца.", data.incomes.length, btn("income-add", "Добавить доход"))}
+      ${step(3, "Обязательные платежи", cnt(data.bills.length, "платёж", "платежа", "платежей") || "Аренда, связь, подписки.", data.bills.length, btn("bill-add", "Добавить платёж"))}
+      ${step(4, "Кредитки и кредиты", cnt(data.cards.length + data.loans.length, "долг", "долга", "долгов") || "Если есть. Минимальный платёж посчитается сам.", data.cards.length + data.loans.length, btn("card-add", "Карта") + btn("loan-add", "Кредит"))}
+      ${step(5, "Largo Rent Bot", rb ? "Прибыль подтянется сама, если бот запущен на этом компьютере." : "Не используется.", true, `<span class="periods"><button type="button" data-yn="rentbotOn:1" class="${rb ? "is-on" : ""}">есть</button> / <button type="button" data-yn="rentbotOn:0" class="${rb ? "" : "is-on"}">нет</button></span>`)}
+      <div class="tip-foot"><button type="button" class="btn btn-primary" data-act="onboard-done">Готово</button><span class="muted" style="font-size:12px;align-self:center">Всё можно поменять потом в разделах слева.</span></div>
+    </section></div>`;
+  }
+
+  async function backupExport() {
+    if (!api || !api.backupExport) return toast("Копия работает только в приложении.");
+    const res = await api.backupExport(data);
+    if (res && res.ok) toast("Копия сохранена.");
+    else if (res && !res.canceled) toast(`Не сохранилось: ${res.error || "ошибка"}`);
+  }
+  async function backupImport() {
+    if (!api || !api.backupImport) return toast("Копия работает только в приложении.");
+    const res = await api.backupImport();
+    if (!res || res.canceled) return;
+    if (!res.ok) return toast(res.error || "Файл не читается.");
+    data = migrate(res.data);
+    data.settings.onboarded = true;
+    await flushSave();
+    view = "home";
+    render(true);
+    toast("Данные загружены из копии.");
   }
 
   // ---------- Цели ----------
@@ -864,10 +910,12 @@
   }
   function settingsHtml() {
     const s = data.settings;
+    const rb = rbOn();
     return `${head("Настройки")}<div class="view-body"><section class="panel" style="max-width:640px">
-      <div class="row" style="grid-template-columns:1fr auto auto"><span>Rent Bot: прибыль в день${rbAuto() ? ", среднее за 30 дней" : ", вручную"}</span><span class="num">${rub(rbDaily())}</span><button type="button" class="btn mini" data-act="rentbot">Изменить</button></div>
+      ${yesNo("Largo Rent Bot: прибыль и баланс FunPay в прогнозе", "rentbotOn")}
+      ${rb ? `<div class="row" style="grid-template-columns:1fr auto auto"><span>Rent Bot: прибыль в день${rbAuto() ? ", среднее за 30 дней" : ", вручную"}</span><span class="num">${rub(rbDaily())}</span><button type="button" class="btn mini" data-act="rentbot">Изменить</button></div>
       <div class="row" style="grid-template-columns:1fr auto auto"><span>Сколько от Rent Bot закладывать в прогноз</span><span class="num">${Math.round(s.rentbotFactor * 100)}%</span><button type="button" class="btn mini" data-act="rentbot">Изменить</button></div>
-      <div class="row" style="grid-template-columns:1fr auto"><span>Баланс FunPay считать свободными деньгами</span><span class="periods"><button type="button" data-funpay="1" class="${s.funpayInFree !== false ? "is-on" : ""}">да</button> / <button type="button" data-funpay="0" class="${s.funpayInFree === false ? "is-on" : ""}">нет</button></span></div>
+      <div class="row" style="grid-template-columns:1fr auto"><span>Баланс FunPay считать свободными деньгами</span><span class="periods"><button type="button" data-funpay="1" class="${s.funpayInFree !== false ? "is-on" : ""}">да</button> / <button type="button" data-funpay="0" class="${s.funpayInFree === false ? "is-on" : ""}">нет</button></span></div>` : ""}
       <div class="row" style="grid-template-columns:1fr auto"><span>Горизонт прогноза</span><span class="periods">${[7, 30, 60].map((d) => `<button type="button" data-horizon="${d}" class="${Number(s.horizon) === d ? "is-on" : ""}">${d}д</button>`).join(" / ")}</span></div>
     </section>
     <section class="panel" style="max-width:640px"><div class="panel-head"><h2>Уведомления Windows</h2></div>
@@ -878,6 +926,11 @@
       <div class="row" style="grid-template-columns:1fr auto auto"><span>Тихие часы</span><span class="num">${s.quietOn === false ? "выключены" : `${esc(s.quietFrom)}–${esc(s.quietTo)}`}</span><button type="button" class="btn mini" data-act="quiet">Изменить</button></div>
       ${yesNo("Запускать вместе с Windows, свёрнутым в трей", "autostart")}
       <div class="row" style="grid-template-columns:1fr auto auto"><span class="muted">Проверка раз в час, после сна и после правок</span><button type="button" class="btn mini" data-act="notify-test">Пример</button><button type="button" class="btn mini" data-act="notify-check">Проверить сейчас</button></div>
+    </section>
+    <section class="panel" style="max-width:640px"><div class="panel-head"><h2>Данные</h2></div>
+      <div class="row" style="grid-template-columns:1fr auto"><span>Копия в файл, чтобы перенести на другой компьютер<small class="muted" style="display:block;font-size:12px">файл не зашифрован, храни его у себя</small></span><button type="button" class="btn mini" data-act="backup-export">Сохранить копию</button></div>
+      <div class="row" style="grid-template-columns:1fr auto"><span>Загрузить из копии<small class="muted" style="display:block;font-size:12px">текущие данные заменятся</small></span><button type="button" class="btn mini btn-danger" data-act="backup-import">Загрузить</button></div>
+      <div class="row" style="grid-template-columns:1fr auto"><span>Начальная настройка</span><button type="button" class="btn mini" data-act="onboard-again">Открыть</button></div>
     </section></div>`;
   }
 
@@ -1274,6 +1327,18 @@
       if (act.dataset.act === "rentbot") return openRentbot();
       if (act.dataset.act === "quiet") return openQuiet();
       if (act.dataset.act === "cushion") return openCushion();
+      if (act.dataset.act === "onboard-done") {
+        data.settings.onboarded = true;
+        view = "home";
+        return commit();
+      }
+      if (act.dataset.act === "onboard-again") {
+        data.settings.onboarded = false;
+        view = "start";
+        return commit();
+      }
+      if (act.dataset.act === "backup-export") return backupExport();
+      if (act.dataset.act === "backup-import") return sure(act, backupImport);
       if (act.dataset.act === "save-open") return openSave(act.dataset.to);
       if (act.dataset.act === "notify-check") return notifyCheck();
       if (act.dataset.act === "notify-test") return api && api.notifyTest ? api.notifyTest() : toast("Уведомления работают только в приложении.");
@@ -1352,6 +1417,7 @@
         api.save = async () => ({ ok: false, error: "файл данных не прочитан" });
       }
     }
+    if (!data.settings.onboarded) view = "start";
     render(true);
     if (api && api.onNotifyOpen) api.onNotifyOpen(openDay);
     if (api && api.rentbotLast) {
