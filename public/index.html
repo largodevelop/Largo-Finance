@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+<title>Largo Finance</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="titlebar">
+  <span class="tb-mark" aria-hidden="true">
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="18" width="44" height="32" rx="7"/><path d="M10 26h36a8 8 0 0 1 8 8"/><circle cx="44" cy="38" r="3"/></svg>
+  </span>
+  <div class="tb-buttons">
+    <button type="button" class="tb-update" id="tb-update" hidden aria-label="Обновить приложение" title="Есть обновление">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V3M4 7l4-4 4 4"/></svg>
+    </button>
+    <button type="button" id="tb-min" aria-label="Свернуть"><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    <button type="button" id="tb-max" aria-label="Развернуть"><svg viewBox="0 0 12 12" fill="none"><rect x="2.5" y="2.5" width="7" height="7" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    <button type="button" id="tb-close" class="tb-close" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+  </div>
+</div>
+<div class="shell">
+  <nav class="side" id="side">
+    <div class="side-title">Largo Finance</div>
+    <div class="side-group" id="nav-main"></div>
+    <div class="side-label">Настройка</div>
+    <div class="side-group" id="nav-setup"></div>
+    <div class="side-foot">
+      <span id="foot-status">Rent Bot не подключён</span>
+      <small id="foot-version"></small>
+    </div>
+  </nav>
+  <main class="main" id="main"></main>
+</div>
+<div class="drawer-wrap" id="drawer" hidden></div>
+<div class="toast" id="toast" hidden></div>
+<script src="debts.js"></script>
+<script src="goals.js"></script>
+<script src="forecast.js"></script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
