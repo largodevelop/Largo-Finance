@@ -332,7 +332,6 @@
     if (!has(c.statementDay) && has(c.payDay)) {
       const s = addDays(dayInMonth(2027, 0, c.payDay), -bankOf(c).payOffset);
       c.statementDay = fromKey(s).getDate();
-      c.payDay = c.payDay; // день платежа вписан пользователем — оставляем его
     }
     if (c.grace === undefined) c.grace = c.bank === "alfa" ? Boolean(c.graceEnd) : c.plan === "full";
     delete c.dueDate;
