@@ -1,6 +1,6 @@
 {
   "name": "largo-finance",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Largo Finance — личные финансы: доходы, долги, платежи и прогноз",
   "main": "electron/main.js",
   "author": "Largo Develop",
