@@ -295,3 +295,61 @@ h1, h2, h3, p { margin: 0; }
   .exp-left { flex: none; overflow: visible; }
   .exp-bills { width: auto; flex: none; min-height: 200px; }
 }
+
+/* Сводка: главный блок */
+.rub { font-size: 0.55em; color: var(--text-muted); margin-left: 4px; font-family: var(--font); font-weight: 500; letter-spacing: 0; }
+.warn { color: var(--warn); }
+.hero { flex: none; flex-direction: row; gap: 40px; padding: 20px 26px; }
+.hero.is-bad { border-color: rgba(255, 107, 107, 0.35); }
+.hero-main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hero-main p { font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
+.hero-main p.muted { color: var(--text-muted); }
+.hero-label { font-size: 13px; color: var(--text-muted); }
+.hero-big { font: 600 60px/1 var(--num); color: var(--accent); margin: 2px 0 6px; }
+.hero.is-bad .hero-big { color: var(--danger); }
+.hero-side { flex: 0 1 380px; min-width: 260px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.hero-side-one { border-left: 1px solid var(--line); padding-left: 32px; gap: 6px; }
+.hero-mid { font: 600 30px/1.1 var(--num); }
+.hero-cat { display: grid; grid-template-columns: 96px minmax(0, 1fr) 72px; gap: 12px; align-items: center; font-size: 13px; }
+.hero-cat b { text-align: right; font: 600 13px var(--num); }
+.hero-note { font-size: 12px; }
+.kpi.is-click { cursor: pointer; }
+.kpi.is-click:hover { background: var(--bg-hover); }
+.home-flip .home-left { display: flex; flex-direction: column; }
+.home-flip .home-right .scroll { flex: 1; }
+.cards-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-muted); }
+.card-line small.warn { color: var(--warn); }
+
+/* Расходы: куда уходят деньги */
+.outflow { flex: none; }
+.outflow-body { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.donut { position: relative; width: 200px; height: 200px; flex: none; }
+.donut svg { width: 200px; height: 200px; transform: rotate(-90deg); }
+.donut circle { fill: none; stroke-width: 14; animation: donut-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.donut-center span { font-size: 12px; color: var(--text-muted); }
+.donut-center b { font: 600 22px/1.1 var(--num); }
+@keyframes donut-draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+.outflow-list { flex: 1 1 320px; min-width: 0; }
+.outflow-list .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.outflow-list .name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.outflow-list .name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.month-nav { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) { .donut circle { animation: none; } }
+.pay-row { grid-template-columns: 50px minmax(0, 1fr) 100px 110px 86px; }
+.home-body { overflow-y: auto; }
+.home-body > .home-flip { min-height: 300px; }
+@media (max-width: 1240px) {
+  .pay-row { grid-template-columns: 40px minmax(0, 1fr) 88px; position: relative; }
+  .pay-after { display: none; }
+  .pay-row .act { position: absolute; right: 0; top: 50%; transform: translateY(-50%); padding-left: 10px; background: var(--bg-raised); }
+  .home-flip .home-right { width: 280px; }
+  .hero { gap: 24px; }
+  .hero-side { flex-basis: 300px; min-width: 220px; }
+}
+@media (max-height: 760px) {
+  .hero { padding: 14px 20px; }
+  .hero-big { font-size: 44px; margin: 0 0 2px; }
+  .hero-cat { gap: 8px; }
+  .hero-side { gap: 4px; }
+}

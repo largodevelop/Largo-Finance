@@ -98,4 +98,15 @@ test("рефинансирование: платёж, переплата, выг
   assert.ok(worse.save < 0, "45% дороже Альфы");
 });
 
+test("куда уходят деньги: платежи, долги, траты месяца, доли", () => {
+  const data = base();
+  data.expenses = [{ date: "2026-12-02", category: "Еда", amount: 6000 }, { date: "2026-12-05", category: "Транспорт", amount: 4000 }, { date: "2026-11-30", category: "Еда", amount: 9999 }];
+  const o = B.outflows(data, "2026-12");
+  assert.deepStrictEqual(o.items.map((i) => [i.name, i.amount, i.weight]), [["Платёж", 30000, 60], ["Долги", 10000, 20], ["Еда", 6000, 12], ["Транспорт", 4000, 8]]);
+  assert.strictEqual(o.total, 50000);
+  const small = B.outflows(data, "2026-12", 3);
+  assert.deepStrictEqual(small.items.map((i) => i.name), ["Платёж", "Долги", "Остальное"]);
+  assert.strictEqual(small.items[2].amount, 10000);
+});
+
 if (!process.exitCode) console.log(`${passed} tests passed`);

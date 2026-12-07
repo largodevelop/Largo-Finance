@@ -126,11 +126,11 @@
   };
   const NAV_MAIN = [
     ["home", "Сводка"],
+    ["expenses", "Расходы"],
+    ["debts", "Долги"],
     ["incomes", "Доходы"],
     ["accounts", "Счета"],
-    ["debts", "Долги"],
     ["goals", "Цели"],
-    ["expenses", "Расходы"],
   ];
   const NAV_SETUP = [["settings", "Настройки"]];
   let view = "home";
@@ -219,18 +219,7 @@
   function homeHtml() {
     const seg = `<div class="seg">${[["money", "Деньги"], ["cal", "Календарь"], ["chart", "График"]].map(([id, l]) => `<button type="button" data-face="${id}" class="${homeFace === id ? "is-on" : ""}">${l}</button>`).join("")}</div>`;
     const right = `<button type="button" class="btn" data-act="expense-add">Добавить расход</button>`;
-    const kpis = `<div class="kpis" style="grid-template-columns:1.25fr repeat(4,minmax(0,1fr))">
-      <div class="kpi is-main"><span>Свободно сейчас</span><b class="num">${rub(fc.start)}</b><small>${data.accounts.length ? `${data.accounts.length} ${plural(data.accounts.length, "счёт", "счёта", "счетов")}${funpayRub() ? ` и FunPay ${rub(funpayRub())}` : ""}` : funpayRub() ? `FunPay ${rub(funpayRub())}` : "добавь счета"}</small></div>
-      <div class="kpi"><span>Платежи, 30 дней</span><b class="num">${rub(fc.out30)}</b></div>
-      <div class="kpi"><span>Придёт, 30 дней</span><b class="num">${rub(fc.in30)}</b></div>
-      ${!rbOn()
-        ? `<div class="kpi"><span>Обязательно в месяц</span><b class="num">${rub(G.mandatoryMonthly(data).total)}</b><small>платежи и долги</small></div>`
-        : rbData()
-        ? `<div class="kpi"><span>Rent Bot, 30 дней</span><b class="num acc">${rub(rbData().total30.net || 0)}</b><small>факт, ${rub(rbData().avgNet30)} в день</small></div>`
-        : `<div class="kpi"><span>Rent Bot, 30 дней</span><b class="num acc">${rub(fc.rentDaily * 30)}</b><small>${fc.rentDaily ? "прогноз" : "не подключён"}</small></div>`}
-      <div class="kpi"><span>Долги всего</span><b class="num">${rub(D.debtList(data).reduce((s, d) => s + d.balance, 0))}</b><small>карты ${rub(fc.cardDebt)}</small></div>
-    </div>`;
-    return `${head("Сводка", seg, right)}<div class="view-body">${kpis}<div class="home-flip" id="home-flip">${homeFace === "money" ? moneyFace() : homeFace === "chart" ? chartFace() : calFace()}</div></div>`;
+    return `${head("Сводка", seg, right)}<div class="view-body home-body">${heroHtml()}${kpisHtml()}<div class="home-flip" id="home-flip">${homeFace === "money" ? moneyFace() : homeFace === "chart" ? chartFace() : calFace()}</div></div>`;
   }
 
   function gapLine() {
@@ -243,15 +232,16 @@
     return `<p class="gap-line">${shortDate(g.date)} не хватит <b class="num bad">${rub(g.amount)}</b> на «${esc(g.event.name)}». Нужно ещё ${rub(g.perDay)} в день, ${g.days} ${plural(g.days, "день", "дня", "дней")}.${rentNote}</p>`;
   }
 
-  function upcomingRows() {
-    const list = fc.events.filter((e) => e.kind === "out").slice(0, 8);
+  function upcomingRows(wide) {
+    const list = fc.events.filter((e) => e.kind === "out").slice(0, wide ? 12 : 8);
     if (!list.length) return `<p class="empty">Платежей нет.</p>`;
     return list
       .map(
-        (e) => `<div class="row" style="grid-template-columns:44px 1fr auto auto">
+        (e) => `<div class="row${wide ? " pay-row" : ""}"${wide ? "" : ' style="grid-template-columns:44px 1fr auto auto"'}>
         <span class="code muted">${numDate(e.date)}</span>
         <span>${esc(e.name)}${e.estimate ? ' <span class="muted">≈</span>' : ""}</span>
-        <span class="num r${e.after < 0 ? " bad" : ""}">${rub(e.amount)}</span>
+        <span class="num r">${rub(e.amount)}</span>
+        ${wide ? `<span class="num r muted pay-after${e.after < 0 ? " bad" : ""}">${rub(e.after)}</span>` : ""}
         <span class="act"><button type="button" class="btn mini" data-pay="${esc(e.key)}">Оплачено</button></span>
       </div>`
       )
@@ -274,7 +264,7 @@
         else if (next && c.debt > 0) note = `минимум ${rub(D.cardMin(c))} до ${shortDate(next)}`;
         else if (!next) note = "не указан день выписки";
         return `<div class="card-line"><div class="top"><span>${esc(c.name)}</span><span class="num">${c.limit ? `${rub(c.debt)} из ${nf.format(c.limit)}` : rub(c.debt)}</span></div>
-          <div class="bar${bad ? " is-bad" : ""}"><i style="width:${c.limit ? used : 0}%"></i></div><small>${note}</small></div>`;
+          <div class="bar${bad ? " is-bad" : ""}"><i style="width:${c.limit ? used : 0}%"></i></div><small class="${c.grace && c.debt > 0 && (c.bank !== "alfa" || c.graceEnd) ? "warn" : ""}">${note}</small></div>`;
       })
       .join("");
   }
@@ -287,50 +277,9 @@
     d.setMonth(d.getMonth() + Number(months));
     return `${MONTH_TO[d.getMonth()]} ${d.getFullYear()}`;
   }
-  const inDays = (d) => (d === 0 ? "сегодня" : d === 1 ? "завтра" : `через ${d} ${plural(d, "день", "дня", "дней")}`);
-  function tip(label, big, lines, opts = {}) {
-    return `<section class="panel tip${opts.wide ? " is-wide" : ""}${opts.bad ? " is-bad" : ""}"><span class="tip-label">${label}</span><b class="tip-big num">${big}</b>${lines.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}${opts.foot ? `<div class="tip-foot">${opts.foot}</div>` : ""}</section>`;
-  }
-  function needTip() {
-    const g = fc.firstGap;
-    const m = monthNet();
-    const month = `До конца месяца придёт ${rub(m.inc)}, уйдёт ${rub(m.out)}: <b class="num${m.net < 0 ? " bad" : ""}">${m.net >= 0 ? "+" : "−"}${rub(Math.abs(m.net))}</b>.`;
-    const rent = !rbOn() ? "" : fc.rentDaily ? `Rent Bot в прогнозе уже учтён: ${rub(fc.rentDaily)} в день.` : "Rent Bot в прогнозе не учтён.";
-    if (!g) {
-      const total = data.accounts.length + data.cards.length + data.bills.length + data.incomes.length + data.loans.length;
-      if (!total) return tip("Нужно заработать", "—", ["Добавь счета, доходы и платежи: здесь появится, сколько нужно заработать и к какому дню."], { wide: true });
-      return tip("Нужно заработать", "0 ₽", [`На ${fc.series.length - 1} дней вперёд обязательных денег хватает. Меньше всего останется ${shortDate(fc.low.date)}: ${rub(fc.low.balance)}.`, month, rent], { wide: true });
-    }
-    return tip(`Нужно заработать к ${shortDate(g.date)}`, rub(g.amount), [`Иначе не хватит на «${esc(g.event.name)}». Это ${rub(g.perDay)} в день, ${g.days} ${plural(g.days, "день", "дня", "дней")}.`, month, rent], { wide: true, bad: true });
-  }
-  function nextTip() {
-    const e = fc.events.find((x) => x.kind === "out");
-    if (!e) return tip("Ближайший платёж", "—", ["Платежей нет."]);
-    const d = F.daysBetween(todayKey(), e.date);
-    return tip("Ближайший платёж", rub(e.amount), [`${esc(e.name)}, ${inDays(d)} (${shortDate(e.date)}).`, `После него останется <b class="num${e.after < 0 ? " bad" : ""}">${rub(e.after)}</b>.`], {
-      bad: e.after < 0,
-      foot: `<button type="button" class="btn mini" data-pay="${esc(e.key)}">Оплачено</button>`,
-    });
-  }
-  function graceTip() {
-    const e = fc.events.find((x) => x.grace);
-    if (!e) {
-      const mins = fc.events.filter((x) => x.source === "card" && x.date.slice(0, 7) === todayKey().slice(0, 7)).reduce((s, x) => s + x.amount, 0);
-      return tip("Кредитные карты", rub(fc.cardDebt), [data.cards.length ? `Минимумы в этом месяце: ${rub(mins)}.` : "Карт нет.", data.cards.length ? "Льготных сроков впереди нет." : ""]);
-    }
-    const d = F.daysBetween(todayKey(), e.date);
-    const card = data.cards.find((c) => c.id === e.refId);
-    return tip("Чтобы без процентов", rub(e.amount), [`${esc(card ? card.name : e.name)}: внести до ${shortDate(e.date)}, ${inDays(d)}.`, `Иначе ставка около ${pf.format(card ? D.cardRate(card) : 0)}% годовых.`], { bad: d <= 7 });
-  }
-  function planTip() {
-    const months = Number(data.settings.payoffMonths) || 12;
-    const plan = D.payoffPlan(data, months, fc.rentDaily, todayKey());
-    if (!plan.total) return tip("Долги", "0 ₽", ["Долгов нет. Свободно в месяц около " + rub(plan.flow.free) + "."]);
-    const verdict = plan.diff >= 0 ? `Хватает: останется ${rub(plan.diff)} в месяц.` : `Не хватает ${rub(-plan.diff)} в месяц, это ${rub(Math.ceil(-plan.diff / 30))} в день.`;
-    return tip(`Без долгов к ${targetMonth(months)}`, `${rub(plan.need)} <small>в месяц</small>`, [`Свободно в месяц около ${rub(plan.flow.free)}.`, verdict], {
-      bad: plan.diff < 0,
-      foot: `<button type="button" class="btn mini" data-nav="debts">План</button>`,
-    });
+  // ₽ мельче цифр — для крупных сумм
+  function big(v) {
+    return `${nf.format(Math.round(v))}<span class="rub">₽</span>`;
   }
   function monthNet() {
     const today = todayKey();
@@ -340,20 +289,50 @@
     const out = list.filter((e) => e.kind === "out").reduce((s, e) => s + e.amount, 0) + Math.round(fc.livingDaily * F.daysBetween(today, end));
     return { inc, out, net: inc - out };
   }
-  function cushionTip() {
-    const c = G.cushion(data);
-    if (!c.target) return tip("Подушка", rub(c.saved), ["Добавь обязательные платежи: от них считается размер подушки."], { foot: `<button type="button" class="btn mini" data-nav="goals">Цели</button>` });
-    const covers = c.covers === null ? "" : `Хватит на ${coversText(c.covers)} обязательных трат.`;
-    return tip("Подушка", `${c.pct}%`, [`${rub(c.saved)} из ${rub(c.target)}.`, covers], { foot: `<button type="button" class="btn mini" data-act="save-open">Отложить</button><button type="button" class="btn mini" data-nav="goals">Цели</button>` });
-  }
-  function spendTip() {
+  // Главный блок: не хватает денег — «Нужно заработать к дате», хватает — «Можно тратить сегодня»
+  function heroHtml() {
+    const g = fc.firstGap;
     const b = budgetNow();
-    if (!b.income) return tip("Можно тратить в день", "—", ["Добавь доходы: здесь появится, сколько можно тратить на еду, транспорт и остальное."], { foot: `<button type="button" class="btn mini" data-nav="expenses">Расходы</button>` });
-    const top = b.cats.filter((c) => c.limit > 0).slice(0, 2).map((c) => `${c.name.toLowerCase()} ${rub(c.perDay)}`).join(", ");
-    const lines = b.short
-      ? [`Даже на минимум ${rub(b.minDaily)} в день не хватает ${rub(b.short)} в месяц.`]
-      : [`До конца месяца ${rub(b.month.left)} на ${b.month.daysLeft} ${plural(b.month.daysLeft, "день", "дня", "дней")}${top ? `: ${top} в день` : ""}.`, b.save ? `Ещё ${rub(b.save)} в месяц — в накопления.` : ""];
-    return tip("Можно тратить в день", rub(b.month.perDay), lines, { bad: b.short > 0 || b.month.left < 0, foot: `<button type="button" class="btn mini" data-act="expense-add">Расход</button><button type="button" class="btn mini" data-nav="expenses">Подробно</button>` });
+    const total = data.accounts.length + data.cards.length + data.bills.length + data.incomes.length + data.loans.length;
+    if (!total) return `<section class="panel hero"><div class="hero-main"><span class="hero-label">Можно тратить сегодня</span><b class="hero-big num">—</b><p>Добавь счета, доходы и платежи: здесь появится, сколько можно тратить в день и хватит ли денег на платежи.</p></div></section>`;
+    const m = monthNet();
+    const month = `До конца месяца придёт ${rub(m.inc)}, уйдёт ${rub(m.out)}.`;
+    const rent = !rbOn() ? "" : fc.rentDaily ? ` Rent Bot учтён: ${rub(fc.rentDaily)} в день.` : "";
+    if (g) {
+      const live = b.minDaily || b.month.perDay;
+      return `<section class="panel hero is-bad"><div class="hero-main"><span class="hero-label">Нужно заработать к ${shortDate(g.date)}</span><b class="hero-big num">${big(g.amount)}</b>
+          <p>Иначе не хватит на «${esc(g.event.name)}». Это ${rub(g.perDay)} в день, ${g.days} ${plural(g.days, "день", "дня", "дней")}.</p><p class="muted">${month}${rent}</p></div>
+        <div class="hero-side hero-side-one"><span class="hero-label">Пока не закроешь, на жизнь</span><b class="num hero-mid">${nf.format(live)}<span class="rub">₽ в день</span></b><span class="muted">${b.minDaily ? "минимум из настроек" : "по плану трат"}, накопления на паузе</span></div></section>`;
+    }
+    const cats = b.cats
+      .filter((c) => c.limit > 0 || c.spent > 0)
+      .map((c) => {
+        const pct = c.over ? 100 : c.limit > 0 ? Math.max(0, Math.round((c.left / c.limit) * 100)) : 0; // сколько лимита осталось
+        return `<div class="hero-cat"><span>${esc(c.name)}</span><span class="bar${c.over ? " is-bad" : ""}"><i style="width:${pct}%"></i></span><b class="num${c.over ? " bad" : ""}">${rub(c.perDay)}</b></div>`;
+      })
+      .join("");
+    const low = `На ${fc.series.length - 1} дней вперёд хватает. Меньше всего останется ${shortDate(fc.low.date)}: ${rub(fc.low.balance)}.`;
+    return `<section class="panel hero${b.month.left < 0 ? " is-bad" : ""}"><div class="hero-main"><span class="hero-label">Можно тратить сегодня</span><b class="hero-big num">${big(b.month.perDay)}</b>
+        <p>${rub(Math.max(0, b.month.left))} до конца месяца, ${b.month.daysLeft} ${plural(b.month.daysLeft, "день", "дня", "дней")}. ${month}</p><p class="muted">${low}${b.save ? ` В накопления — ${rub(b.save)} в месяц.` : ""}${rent}</p></div>
+      <div class="hero-side">${cats}<span class="muted hero-note">осталось в день по категориям</span></div></section>`;
+  }
+  function kpisHtml() {
+    const debts = D.debtList(data).reduce((s, d) => s + d.balance, 0);
+    const months = Number(data.settings.payoffMonths) || 12;
+    const c = G.cushion(data);
+    const days = c.covers === null ? null : Math.round(c.covers * 30);
+    const cushion = days === null ? "—" : days < 90 ? `${days} ${plural(days, "день", "дня", "дней")}` : `${pf.format(Math.round(c.covers * 10) / 10)} мес.`;
+    const fourth = !rbOn()
+      ? `<div class="kpi"><span>Обязательно в месяц</span><b class="num">${big(G.mandatoryMonthly(data).total)}</b><small>платежи и долги</small></div>`
+      : rbData()
+        ? `<div class="kpi"><span>Rent Bot, 30 дней</span><b class="num acc">${big(rbData().total30.net || 0)}</b><small>${rub(rbData().avgNet30)} в день</small></div>`
+        : `<div class="kpi"><span>Rent Bot, 30 дней</span><b class="num acc">${big(fc.rentDaily * 30)}</b><small>${fc.rentDaily ? "прогноз" : "не подключён"}</small></div>`;
+    return `<div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="kpi"><span>Свободно сейчас</span><b class="num">${big(fc.start)}</b><small>${data.accounts.length ? `${data.accounts.length} ${plural(data.accounts.length, "счёт", "счёта", "счетов")}${funpayRub() ? " и FunPay" : ""}` : funpayRub() ? "FunPay" : "добавь счета"}</small></div>
+      <div class="kpi is-click" data-nav="debts"><span>Долги</span><b class="num">${big(debts)}</b><small>${debts ? `без долгов к ${targetMonth(months)}` : "долгов нет"}</small></div>
+      <div class="kpi is-click" data-nav="goals"><span>Подушка</span><b class="num">${cushion}</b><small>${c.months ? `цель — ${c.months} мес. обязательных трат` : `цель — ${rub(c.target)}`}</small></div>
+      ${fourth}
+    </div>`;
   }
   function coversText(m) {
     if (m < 1) return `${Math.max(0, Math.round(m * 30))} ${plural(Math.max(0, Math.round(m * 30)), "день", "дня", "дней")}`;
@@ -361,11 +340,12 @@
     return `${pf.format(r)} мес.`;
   }
   function moneyFace() {
-    return `<div class="home-left tips">${needTip()}${spendTip()}${nextTip()}${graceTip()}${planTip()}${cushionTip()}</div>
-      <div class="home-right">
-        <section class="panel" style="flex:1"><div class="panel-head"><h2>Ближайшие платежи</h2></div><div class="scroll">${upcomingRows()}</div></section>
-        <section class="panel"><div class="panel-head"><h2>Кредитные карты</h2></div>${cardsBlock()}</section>
-      </div>`;
+    const plan = D.payoffPlan(data, Number(data.settings.payoffMonths) || 12, fc.rentDaily, todayKey());
+    const foot = plan.total ? `<div class="cards-foot"><span>План: ${rub(plan.need)} в месяц${plan.diff < 0 ? `, <span class="bad">не хватает ${rub(-plan.diff)}</span>` : ""}</span><button type="button" class="btn mini" data-nav="debts">Долги</button></div>` : "";
+    return `<section class="panel home-left"><div class="panel-head"><h2>Ближайшие платежи</h2></div>
+        <div class="thead pay-row"><span>Дата</span><span>Платёж</span><span class="r">Сумма</span><span class="r pay-after">Останется</span><span></span></div>
+        <div class="scroll">${upcomingRows(true)}</div></section>
+      <section class="panel home-right"><div class="panel-head"><h2>Кредитные карты</h2></div><div class="scroll">${cardsBlock()}</div>${foot}</section>`;
   }
 
   function chartFace() {
@@ -927,6 +907,7 @@
     const avg = Math.round(months.slice(0, 5).reduce((s, m) => s + m.sum, 0) / 5);
     return `${head("Расходы", "", `<button type="button" class="btn" data-act="bill-add">Добавить обязательный</button><button type="button" class="btn" data-act="expense-add">Добавить расход</button>`)}<div class="view-body exp-body">
       <div class="exp-left">
+      ${outflowPanel()}
       ${budgetPanel()}
       <section class="panel" style="flex:1;min-width:0;min-height:260px">
         <div class="panel-head"><h2>Траты</h2><span class="right muted" style="font-size:12px">этот месяц <b class="num" style="color:var(--text)">${rub(monthSum)}</b>, в среднем ${rub(avg)}</span></div>
@@ -937,6 +918,46 @@
       </div>
       <section class="panel exp-bills"><div class="panel-head"><h2>Обязательные каждый месяц</h2></div><div class="scroll">${bills}</div></section>
     </div>`;
+  }
+
+  // ---- Куда уходят деньги: круг по месяцу ----
+  const MONTH_NAMES = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+  const OUT_COLORS = ["#8b7cf6", "#e0605e", "#3fb5a3", "#e6a24c", "#5b8def", "#d16fb4", "#8fc05a", "#c98a5a", "#7d8a96"];
+  let outMonth = null; // "YYYY-MM"
+  function outflowPanel() {
+    const cur = todayKey().slice(0, 7);
+    const month = outMonth || cur;
+    const o = B.outflows(data, month);
+    const b = month === cur ? budgetNow() : null;
+    const [y, m] = month.split("-").map(Number);
+    const nav = `<span class="month-nav"><button type="button" class="cal-arrow" data-omonth="-1" aria-label="Прошлый месяц">‹</button><span>${MONTH_NAMES[m - 1]} ${y}</span><button type="button" class="cal-arrow" data-omonth="1" aria-label="Следующий месяц"${month >= cur ? " disabled" : ""}>›</button></span>`;
+    if (!o.total) return `<section class="panel outflow"><div class="panel-head"><h2>Куда уходят деньги</h2>${nav}</div><p class="empty">За этот месяц нет ни платежей, ни трат.</p></section>`;
+    const R = 86;
+    const C = 2 * Math.PI * R;
+    let start = 0;
+    const arcs = o.items
+      .map((it, i) => {
+        const part = it.amount / o.total;
+        const len = Math.max(0.5, part * C - (o.items.length > 1 ? 3 : 0));
+        const deg = (start / o.total) * 360;
+        start += it.amount;
+        return `<circle cx="100" cy="100" r="${R}" stroke="${OUT_COLORS[i % OUT_COLORS.length]}" stroke-dasharray="${len.toFixed(1)} ${C.toFixed(1)}" style="--len:${len.toFixed(1)};animation-delay:${i * 60}ms" transform="rotate(${deg.toFixed(2)} 100 100)"></circle>`;
+      })
+      .join("");
+    const cols = "minmax(0,1fr) 120px 70px";
+    const rows = o.items
+      .map((it, i) => {
+        const cat = b && it.kind === "spend" ? b.cats.find((c) => c.name === it.name) : null;
+        const sub = cat ? `<small class="muted${cat.over ? " bad" : ""}">из ${rub(cat.limit)}</small>` : it.kind === "bill" ? `<small class="muted">обязательный</small>` : it.kind === "debt" ? `<small class="muted">минимумы и кредиты</small>` : "";
+        return `<div class="row" style="grid-template-columns:${cols}"><span class="name"><i class="dot" style="background:${OUT_COLORS[i % OUT_COLORS.length]}"></i><span class="cell2"><span>${esc(it.name)}</span>${sub}</span></span><span class="num r">${rub(it.amount)}</span><span class="num r muted">${pf.format(it.weight)}%</span></div>`;
+      })
+      .join("");
+    return `<section class="panel outflow"><div class="panel-head"><h2>Куда уходят деньги</h2>${nav}</div>
+      <div class="outflow-body">
+        <div class="donut"><svg viewBox="0 0 200 200" role="img" aria-label="Доли расходов за месяц">${arcs}</svg><div class="donut-center"><span>Всего за месяц</span><b>${big(o.total)}</b></div></div>
+        <div class="outflow-list"><div class="thead" style="grid-template-columns:${cols}"><span>Категории, ${o.items.length}</span><span class="r">Сумма</span><span class="r">Доля</span></div>${rows}
+          <p class="muted" style="font-size:12px;margin-top:8px">Платежи и долги — по плану на месяц, траты — внесённые и из выписки.</p></div>
+      </div></section>`;
   }
 
   // ---- На жизнь: сколько можно тратить по категориям ----
@@ -1548,6 +1569,14 @@
     if (fp) {
       data.settings.funpayInFree = fp.dataset.funpay === "1";
       return commit();
+    }
+    const om = t.closest("[data-omonth]");
+    if (om) {
+      const [y, m] = (outMonth || todayKey().slice(0, 7)).split("-").map(Number);
+      const next = F.toKey(new Date(y, m - 1 + Number(om.dataset.omonth), 1)).slice(0, 7);
+      if (next > todayKey().slice(0, 7)) return;
+      outMonth = next;
+      return render(false);
     }
     const hz = t.closest("[data-horizon]");
     if (hz) {
